@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LED Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2317191c'/%3E%3Cg fill='%23ffb347'%3E%3Crect x='3' y='3' width='4' height='4' rx='1'/%3E%3Crect x='9' y='9' width='4' height='4' rx='1'/%3E%3C/g%3E%3Cg fill='%23555b63'%3E%3Crect x='9' y='3' width='4' height='4' rx='1'/%3E%3Crect x='3' y='9' width='4' height='4' rx='1'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root { color-scheme: dark; --bg: #121416; --panel: #1a1d20; --raise: #24282c; --line: #30353a; --text: #eceef0; --soft: #a5adb5; --on: #ffb347; --on-ink: #251500; --ok: #5fd38a; --bad: #ff8577; --r: 8px; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", sans-serif; display: grid; grid-template: 56px minmax(0, 1fr) / 190px minmax(0, 1fr) 320px; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { background: var(--raise); border: 1px solid var(--line); border-radius: var(--r); padding: 7px 12px; cursor: pointer; min-height: 34px; }
+button:hover { border-color: #4b525a; }
+:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+h1 { font-size: 16px; font-weight: 600; } h2 { font-size: 20px; font-weight: 600; line-height: 1.25; } h3 { font-size: 12px; font-weight: 600; color: var(--soft); }
+.soft { color: var(--soft); } [hidden] { display: none !important; }
+
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#link { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; background: none; border-color: transparent; }
+#link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#link i { width: 9px; height: 9px; border-radius: 50%; background: var(--soft); flex: none; } #link.ok i { background: var(--ok); } #link.error i { background: var(--bad); }
+#power { min-width: 96px; } #power[aria-pressed=true] { background: var(--on); border-color: var(--on); color: var(--on-ink); font-weight: 600; }
+
+nav { border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 12px 8px 16px; }
+nav h3 { padding: 10px 10px 3px; } nav h3:first-child { padding-top: 0; }
+nav button { display: block; width: 100%; text-align: left; background: none; border-color: transparent; padding: 3px 10px; min-height: 30px; }
+nav button:hover { background: var(--raise); } nav button[aria-current=true] { background: var(--on); color: var(--on-ink); font-weight: 600; }
+
+main { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+main > * { width: 100%; max-width: 860px; margin-inline: auto; }
+#view { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #08090a; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.note { border-color: #6b5430; background: #2a2216; display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 16px; }
+.note button { flex: none; white-space: nowrap; }
+#energy { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; }
+#use { grid-column: 1 / -1; } #amps { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#meter { height: 8px; border-radius: 4px; background: var(--raise); margin: 8px 0; position: relative; overflow: hidden; } #meter i { position: absolute; inset: 0; background: var(--on); transform-origin: left; transform: scaleX(0); }
+.tabular { font-variant-numeric: tabular-nums; }
+
+#play { display: flex; gap: 24px; align-items: center; justify-content: space-between; } #play > div:first-child { flex: 1; min-width: 0; }
+#score { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+#playbtns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+#pad { display: grid; grid-template-columns: repeat(3, 48px); grid-auto-rows: 44px; gap: 6px; } #pad button { padding: 0; font-size: 18px; touch-action: manipulation; }
+#pad [data-key=up] { grid-column: 2; } #pad [data-key=left] { grid-column: 1; grid-row: 2; } #pad [data-key=down] { grid-column: 2; grid-row: 2; } #pad [data-key=right] { grid-column: 3; grid-row: 2; } #pad [data-key=drop] { grid-column: 1 / -1; font-size: 14px; }
+
+#drop { border-style: dashed; text-align: center; } #drop.over { border-color: var(--on); background: #2a2216; }
+#pics { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; justify-content: center; } #pics:empty { display: none; }
+.pic { position: relative; width: 104px; } .pic > button:first-child { padding: 3px; width: 104px; height: 64px; display: block; overflow: hidden; } .pic img { width: 100%; height: 100%; object-fit: cover; border-radius: 5px; display: block; }
+.pic > button[aria-pressed=true] { border: 2px solid var(--on); padding: 2px; }
+.pic .x { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 50%; line-height: 1; }
+.pic small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); margin-top: 3px; }
+
+aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 20px 16px; }
+aside > p { margin: 4px 0 16px; }
+.row { margin-bottom: 14px; } .row > label, .row > .top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; } .row output { color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+input[type=range] { width: 100%; height: 24px; accent-color: var(--on); display: block; margin: 0; cursor: pointer; }
+select, textarea { width: 100%; background: var(--raise); border: 1px solid var(--line); border-radius: var(--r); padding: 7px 10px; } select { min-height: 36px; } textarea { resize: vertical; min-height: 68px; }
+input[type=color] { width: 56px; height: 32px; padding: 2px; background: var(--raise); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
+.row.line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; } .row.line label { margin: 0; flex: 1; cursor: pointer; }
+input[type=checkbox] { appearance: none; flex: none; width: 40px; height: 22px; border-radius: 11px; background: var(--raise); border: 1px solid #5a626a; position: relative; cursor: pointer; } input[type=checkbox]::after { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--soft); }
+input[type=checkbox]:checked { background: var(--on); border-color: var(--on); } input[type=checkbox]:checked::after { left: 21px; background: var(--on-ink); }
+#looks { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; } #looks span { display: inline-flex; } #looks span button:first-child { border-radius: var(--r) 0 0 var(--r); } #looks span button:last-child { border-radius: 0 var(--r) var(--r) 0; border-left: 0; padding: 7px 9px; }
+dialog { margin: auto; width: min(440px, calc(100vw - 32px)); background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 20px; } dialog::backdrop { background: #000a; } dialog h2 { margin-bottom: 12px; } dialog p { margin-bottom: 14px; } .ends { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 980px) {
+  html, body { height: auto; } body { display: block; } header { height: 56px; position: sticky; top: 0; z-index: 2; }
+  nav { border-right: 0; border-bottom: 1px solid var(--line); display: flex; gap: 4px; overflow-x: auto; padding: 8px; } nav h3 { display: none; } nav button { width: auto; white-space: nowrap; flex: none; }
+  main { overflow: visible; padding: 16px; } aside { border-left: 0; border-top: 1px solid var(--line); overflow: visible; } aside > * { max-width: 640px; margin-inline: auto; }
+}
+@media (max-width: 560px) { header { gap: 4px; padding: 0 12px; } h1 { white-space: nowrap; } #link { padding: 7px 8px; font-size: 13px; } #power { min-width: 84px; padding: 7px 8px; } nav button { min-height: 40px; } #energy { grid-template-columns: 1fr; } #play { flex-direction: column; align-items: stretch; } #pad { justify-content: center; } .note { flex-direction: column; align-items: flex-start; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>LED Studio</h1>
+  <button id="link" title="Connection settings"><i></i><span>Starting</span></button>
+  <button id="power" aria-pressed="true">Lights on</button>
+</header>
+<nav id="modes" aria-label="Modes"></nav>
+<main>
+  <div class="card note" id="note" hidden><span></span><button hidden></button></div>
+  <canvas id="view" width="1280" height="720" aria-label="Live preview of the display"></canvas>
+  <section class="card" id="play" hidden aria-label="Game">
+    <div>
+      <div id="score">0</div><div class="soft" id="extra"></div>
+      <div id="playbtns"><button data-key="pause" id="pause">Pause</button><button data-key="restart">New game</button></div>
+      <p class="soft" id="help" style="margin-top:12px"></p>
+    </div>
+    <div id="pad"><button data-key="up" aria-label="Up">▲</button><button data-key="left" aria-label="Left">◀</button><button data-key="down" aria-label="Down">▼</button><button data-key="right" aria-label="Right">▶</button><button data-key="drop" id="dropbtn">Drop</button></div>
+  </section>
+  <section class="card" id="drop" hidden aria-label="Pictures">
+    <p>Drop pictures or GIFs here, or <button id="pickfile">Choose files</button></p>
+    <input type="file" id="file" accept="image/*" multiple hidden>
+    <div id="pics"></div>
+  </section>
+  <section class="card" id="energy" aria-label="Brightness and power">
+    <div><div class="row" style="margin:0"><label for="master">Brightness <output id="masterOut"></output></label><input type="range" id="master" min="1" max="100"></div></div>
+    <div><div class="row" style="margin:0"><label for="limit">Power limit <output id="limitOut"></output></label><input type="range" id="limit" min="0.5" max="4" step="0.1"></div></div>
+    <div id="use"><span id="amps">0.0 A</span> <span class="soft tabular" id="watts"></span><div id="meter"><i></i></div><p class="soft" id="useNote"></p></div>
+  </section>
+</main>
+<aside aria-label="Settings for this mode">
+  <h2 id="name"></h2><p class="soft" id="info"></p>
+  <div id="params"></div>
+  <h3>Saved looks</h3><div id="looks"></div>
+  <button id="reset">Reset this mode</button>
+</aside>
+
+<dialog id="conn" aria-labelledby="connT">
+  <h2 id="connT">Connection</h2>
+  <p id="connNow" class="soft"></p>
+  <div class="row"><label for="how">Connect by</label><select id="how"><option value="auto">Automatic: cable if plugged in, otherwise Wi-Fi</option><option value="wifi">Wi-Fi</option><option value="usb">USB cable</option></select></div>
+  <p class="soft">To put the display on a different Wi-Fi network, plug its USB cable into this PC first.</p>
+  <div class="ends"><button id="setup">Set up Wi-Fi</button><button id="connX">Close</button></div>
+</dialog>
+
+<script src="engine_core.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; };
+const S = Object.assign({mode: 'aurora', params: {}, looks: {}, best: {}, master: 50, limit: 4, link: 'auto'}, JSON.parse(localStorage.led || '{}'));
+let on = true, saveT, host = true, status = {}, pics = [], busy = '';
+if (!byId[S.mode]) S.mode = 'aurora';
+const save = () => { clearTimeout(saveT); saveT = setTimeout(() => localStorage.led = JSON.stringify(S), 250); };
+addEventListener('pagehide', () => localStorage.led = JSON.stringify(S));
+const W2 = new Worker('worker.js'), send = m => W2.postMessage(m);
+const cur = () => byId[S.mode], vals = () => ({...defaults(S.mode), ...S.params[S.mode]});
+
+// ---- modes and their settings ----
+for (const g of ['Effects', 'Light', 'Show', 'Live', 'Games', 'Setup']) { $('modes').append(el('h3', {textContent: g})); for (const m of MODES.filter(m => m.group === g)) $('modes').append(el('button', {textContent: m.name, onclick: () => open(m.id)})); }
+function open(id) {
+  S.mode = id; save(); const m = cur(); send({use: id, params: vals()});
+  [...$('modes').querySelectorAll('button')].forEach((b, i) => { const me = MODES.filter(x => x).sort(byGroup)[i].id === id; b.setAttribute('aria-current', me); if (me) b.scrollIntoView({block: 'nearest', inline: 'nearest'}); });
+  $('name').textContent = m.name; $('info').textContent = m.info; $('play').hidden = m.group !== 'Games'; $('drop').hidden = id !== 'image'; $('dropbtn').hidden = id !== 'tetris';
+  build(); looks(); note(); webcam(); document.querySelector('aside').scrollTop = 0;
+}
+const order = ['Effects', 'Light', 'Show', 'Live', 'Games', 'Setup'], byGroup = (a, b) => order.indexOf(a.group) - order.indexOf(b.group);
+const sendCal = () => send({calib: {...defaults('calib'), ...S.params.calib}});
+function tuned() { send({tune: vals()}); if (S.mode === 'calib') sendCal(); }
+function setParam(k, v) { (S.params[S.mode] ||= {})[k] = v; save(); tuned(); shown(); help(); webcam(); }
+let rows = [];
+function shown() { const p = vals(); for (const [q, r] of rows) r.hidden = !!q.show && !q.show(p); }
+const fmt = (q, v) => (Math.round(v * 10) / 10) + q.unit;
+function build() {
+  const p = vals(); rows = []; $('params').replaceChildren();
+  for (const q of cur().params) {
+    const id = 'p_' + q.k; let r;
+    if (q.type === 'range') { const o = el('output', {textContent: fmt(q, p[q.k])}); r = el('div', {className: 'row'}, el('label', {htmlFor: id}, q.label, o), el('input', {type: 'range', id, min: q.min, max: q.max, step: q.step, value: p[q.k], oninput: e => { o.textContent = fmt(q, +e.target.value); setParam(q.k, +e.target.value); }})); }
+    if (q.type === 'select') { const s = el('select', {id, onchange: e => setParam(q.k, e.target.value)}, ...q.opts.map(([v, t]) => el('option', {value: v, textContent: t}))); s.value = p[q.k]; r = el('div', {className: 'row'}, el('label', {htmlFor: id, textContent: q.label}), s); }
+    if (q.type === 'bool') r = el('div', {className: 'row line'}, el('label', {htmlFor: id, textContent: q.label}), el('input', {type: 'checkbox', id, checked: p[q.k], onchange: e => setParam(q.k, e.target.checked)}));
+    if (q.type === 'color') r = el('div', {className: 'row line'}, el('label', {htmlFor: id, textContent: q.label}), el('input', {type: 'color', id, value: p[q.k], oninput: e => setParam(q.k, e.target.value)}));
+    if (q.type === 'text') r = el('div', {className: 'row'}, el('label', {htmlFor: id, textContent: q.label}), el('textarea', {id, value: p[q.k], maxLength: 300, oninput: e => setParam(q.k, e.target.value.replace(/\s*\n\s*/g, ' '))}));
+    $('params').append(r); rows.push([q, r]);
+  }
+  shown(); help();
+}
+$('reset').onclick = () => { delete S.params[S.mode]; save(); tuned(); build(); };
+function looks() {
+  const L = S.looks[S.mode] || [];
+  $('looks').replaceChildren(...L.map((l, i) => el('span', {}, el('button', {textContent: l.name, onclick: () => { S.params[S.mode] = {...l.p}; save(); tuned(); build(); }}), el('button', {textContent: '×', ariaLabel: 'Delete ' + l.name, onclick: () => { L.splice(i, 1); save(); looks(); }}))),
+    el('button', {textContent: 'Save this look', onclick: () => { let n = 1; while (L.some(l => l.name === 'Look ' + n)) n++; (S.looks[S.mode] ||= []).push({name: 'Look ' + n, p: {...S.params[S.mode]}}); save(); looks(); }}));
+}
+
+// ---- brightness and power ----
+function energy() { $('master').value = S.master; $('limit').value = S.limit; $('masterOut').textContent = S.master + '%'; $('limitOut').textContent = S.limit.toFixed(1) + ' A, ' + (S.limit * 5).toFixed(1) + ' W'; send({opts: {on, master: S.master, limit: S.limit}}); save(); }
+$('master').oninput = e => { S.master = +e.target.value; energy(); note(); }; $('limit').oninput = e => { S.limit = +e.target.value; energy(); };
+$('power').onclick = () => { on = !on; $('power').setAttribute('aria-pressed', on); $('power').textContent = on ? 'Lights on' : 'Lights off'; energy(); webcam(); };
+let slow = 0, slowAt = 0;
+function usage(m) {
+  slow = slow ? slow + (m.mA - slow) * .08 : m.mA; const t = performance.now(); if (t - slowAt < 250) return; slowAt = t;
+  const a = slow / 1000; $('amps').textContent = a.toFixed(1) + ' A'; $('watts').textContent = (a * 5).toFixed(1) + ' W'; $('meter').firstChild.style.transform = `scaleX(${Math.min(1, a / S.limit)})`;
+  $('useNote').textContent = !on ? 'The LEDs are off. They still draw a little while the supply is on.' : m.limited ? `Dimmed to stay within your limit. Full brightness would need ${(m.wantMA / 1000).toFixed(1)} A.` : `About ${(a * 5 / .85 * 24 / 1000).toFixed(2)} units (kWh) a day if left like this. Estimated from the picture, not measured.`;
+}
+
+// ---- preview ----
+const g = $('view').getContext('2d');
+function draw(m) {
+  const C = $('view').width / 16, R = $('view').height / 9; g.fillStyle = '#08090a'; g.fillRect(0, 0, 1280, 720);
+  for (let y = 0; y < 9; y++) for (let x = 0; x < 16; x++) {
+    const i = (y * 16 + x) * 3, f = k => Math.round(20 + 235 * Math.pow(m.px[i + k] / 255 * m.bright / 255, 1 / 2.2));
+    g.fillStyle = `rgb(${f(0)},${f(1)},${f(2)})`; g.beginPath(); g.roundRect(x * C + 4, y * R + 4, C - 8, R - 8, 10); g.fill();
+  }
+}
+
+// ---- messages from the engine ----
+W2.onmessage = ({data: m}) => {
+  if (m.host != null) { host = m.host; linkText(); }
+  if (m.status) { status = m.status; linkText(); note(); }
+  if (!m.px) return;
+  draw(m); usage(m);
+  if (m.game) { $('score').textContent = m.game.score; $('extra').textContent = (m.game.over ? 'Game over. Press Space to play again.' : m.game.paused ? 'Paused' : m.game.extra) + (m.game.best[S.mode] ? '  ·  Best ' + m.game.best[S.mode] : ''); $('pause').textContent = m.game.paused ? 'Continue' : 'Pause'; $('pause').disabled = m.game.over; if (m.game.best[S.mode] > (S.best[S.mode] || 0)) { S.best = {...m.game.best}; save(); } }
+  if (S.mode === 'image') [...$('pics').children].forEach((c, i) => c.firstChild.setAttribute('aria-pressed', i === m.pick));
+  if (quiet !== m.quiet) { quiet = m.quiet; note(); }
+};
+let quiet = false;
+function linkText() {
+  const ok = host && status.link === 'ok', bad = !host || status.link === 'error' || status.replaced; $('link').className = ok ? 'ok' : bad ? 'error' : '';
+  const t = status.replaced ? 'In use by another window' : !host ? 'LED Studio has stopped. Start it again.' : ok ? (status.via === 'wifi' ? 'Connected by Wi-Fi' : 'Connected by USB') : status.link === 'setup' ? 'Wi-Fi Setup is open' : status.link === 'error' ? 'Display not connected' : 'Looking for the display';
+  $('link').lastChild.textContent = t; const s = +status.signal;
+  $('connNow').textContent = t + '. ' + (ok ? status.rate + ' pictures a second.' + (s ? ` Signal ${s > -60 ? 'strong' : s > -72 ? 'fair' : 'weak'} (${s} dBm).` : '') : status.msg || '');
+}
+function note() {
+  const b = $('note').lastElementChild; let t = '', act = null;
+  if (status.replaced) { t = 'Another LED Studio window is controlling the display.'; act = ['Use this window', () => location.reload()]; }
+  else if (status.rival) { t = status.rival.replace('ScreenSync', 'Screen Sync').replace('MusicSync', 'Music Sync') + ' is also sending to the display, so the two will flicker.'; act = ['Close it', () => send({tell: 'closerival'})]; }
+  else if (host && status.link === 'error') { t = status.msg; act = ['Connection', () => $('conn').showModal()]; }
+  else if (busy) t = busy;
+  else if (status.old && S.master > 50) t = 'The display stays at 50% brightness until the new sketch is on the ESP32.';
+  else if (camNote) { t = camNote; if (!camTrack && !camAsking) act = ['Try again', () => { camFor = ''; webcam(); }]; }
+  else if (on && cur().needs && status.source) t = (cur().needs === 'audio' ? 'Cannot hear the PC: ' : 'Cannot see the screen: ') + status.source;
+  else if (S.mode === 'screen' && +vals().mon > (status.screens || 9)) t = `This PC has ${status.screens} screen${status.screens > 1 ? 's' : ''}, so the main one is shown.`;
+  $('note').hidden = !t; $('note').firstChild.textContent = t; b.hidden = !act; if (act) { b.textContent = act[0]; b.onclick = act[1]; }
+}
+$('link').onclick = () => { linkText(); $('how').value = S.link; $('conn').showModal(); }; $('connX').onclick = () => $('conn').close();
+$('how').onchange = e => { S.link = e.target.value; save(); send({link: S.link}); }; $('setup').onclick = () => { send({tell: 'wifisetup'}); $('conn').close(); };
+
+// ---- webcam: only on while the Water mode is showing ----
+let camFor = '', camTrack = null, camNote = '', camAsking = false, camTurn = 0;
+const CAMWHY = {NotAllowedError: 'The camera is blocked. Click the camera sign at the top of this window to allow it, and check Windows Settings > Privacy > Camera.', NotFoundError: 'No camera found. Plug one in and try again.', NotReadableError: 'The camera is busy. Close other apps that use it, such as a video call.'};
+async function webcam() {
+  const want = on && cur().camera ? 'cam ' + vals().cam : ''; if (want === camFor) return;
+  camFor = want; const turn = ++camTurn, stop = s => s && s.getTracks().forEach(t => t.stop());
+  if (camTrack) { camTrack.onended = null; camTrack.stop(); camTrack = null; }
+  camNote = ''; camAsking = false; if (!want) { note(); return; }
+  camAsking = true; camNote = 'Starting the camera. If this window asks, choose Allow.'; note(); let s = null;
+  try {
+    const size = {width: {ideal: 320}, height: {ideal: 180}, frameRate: {ideal: 30}}, media = navigator.mediaDevices;
+    s = await media.getUserMedia({video: size}); if (turn !== camTurn) return stop(s);
+    const list = (await media.enumerateDevices()).filter(d => d.kind === 'videoinput'), pick = list[vals().cam - 1] || list[0];
+    if (pick && pick.deviceId && s.getVideoTracks()[0].getSettings().deviceId !== pick.deviceId) { stop(s); s = await media.getUserMedia({video: {...size, deviceId: {exact: pick.deviceId}}}); }
+    if (turn !== camTurn) return stop(s);
+    camTrack = s.getVideoTracks()[0]; camAsking = false; camNote = '';
+    camTrack.onended = () => { camTrack = null; camNote = 'The camera stopped. It may be unplugged or used by another app.'; note(); };
+    const frames = new MediaStreamTrackProcessor({track: camTrack, maxBufferSize: 1}).readable; W2.postMessage({video: frames}, [frames]);
+    const q = cur().params.find(p => p.k === 'cam'), names = list.map((d, i) => [String(i + 1), d.label || 'Camera ' + (i + 1)]);
+    if (names.length && JSON.stringify(names) !== JSON.stringify(q.opts)) { q.opts = names; if (!list[vals().cam - 1]) { S.params.water.cam = '1'; camFor = 'cam 1'; save(); } build(); }
+  } catch (e) {
+    if (turn !== camTurn) return stop(s);
+    stop(s); camTrack = null; camAsking = false; camNote = CAMWHY[e.name] || 'The camera could not start: ' + e.message;
+  }
+  note();
+}
+$('view').onpointerdown = $('view').onpointermove = e => { if (!cur().camera || (e.type === 'pointermove' && !e.buttons)) return; const b = $('view').getBoundingClientRect(); send({poke: [(e.clientX - b.left) / b.width * 16, (e.clientY - b.top) / b.height * 9]}); };
+
+// ---- games ----
+const KEYS = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', Space: 'drop', Enter: 'ok', KeyP: 'pause', KeyR: 'restart', KeyX: 'turn'};
+function help() {
+  const p = vals(); if (cur().group !== 'Games') return;
+  $('help').textContent = p.auto ? 'It is playing by itself. Turn that off in the settings to play.' : S.mode === 'snake' ? 'Arrow keys to steer, P to pause, R for a new game.' : p.way === 'down' ? 'Left and right to move, up to turn, down to go faster, Space to drop, P to pause.' : 'Up and down to move, left to turn, right to go faster, Space to drop, P to pause.';
+}
+addEventListener('keydown', e => {
+  if (cur().group !== 'Games' || $('conn').open || e.ctrlKey || e.altKey || e.metaKey || e.target.tagName === 'SELECT') return; const k = KEYS[e.code]; if (!k) return;
+  if (e.target.tagName === 'BUTTON' && e.code === 'Enter') return;
+  e.preventDefault(); if (e.repeat && !['left', 'right', 'down', 'up'].includes(k)) return; if (e.repeat && S.mode === 'tetris' && k === (vals().way === 'down' ? 'up' : 'left')) return; send({key: k});
+});
+addEventListener('keyup', e => { if (cur().group === 'Games' && e.code === 'Space' && e.target.tagName !== 'SELECT') e.preventDefault(); });
+for (const b of document.querySelectorAll('[data-key]')) b.onclick = () => { send({key: b.dataset.key}); b.blur(); };
+addEventListener('blur', () => send({key: 'hold'}));
+
+// ---- pictures: kept in this window's own storage ----
+const DB = new Promise((ok, no) => { const r = indexedDB.open('led', 1); r.onupgradeneeded = () => r.result.createObjectStore('pics', {keyPath: 'id', autoIncrement: true}); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const store = async (rw, f) => { const t = (await DB).transaction('pics', rw ? 'readwrite' : 'readonly'), r = f(t.objectStore('pics')); return new Promise((ok, no) => { t.oncomplete = () => ok(r.result); t.onerror = () => no(t.error); }); };
+const MAX = 200, FRAMES = 400;
+async function decode(blob) {
+  const size = (w, h) => { const k = Math.min(1, MAX / Math.max(w, h)); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; }, frames = []; let w, h, cv, c;
+  const take = (im, iw, ih, ms) => { if (!cv) { [w, h] = size(iw, ih); cv = new OffscreenCanvas(w, h); c = cv.getContext('2d', {willReadFrequently: true}); c.imageSmoothingEnabled = iw !== w; } c.clearRect(0, 0, w, h); c.drawImage(im, 0, 0, w, h); frames.push({data: c.getImageData(0, 0, w, h).data, ms}); };
+  if (self.ImageDecoder && blob.type && await ImageDecoder.isTypeSupported(blob.type)) {
+    const d = new ImageDecoder({data: await blob.arrayBuffer(), type: blob.type}); await d.tracks.ready; await d.completed; const n = Math.min(FRAMES, d.tracks.selectedTrack.frameCount);
+    for (let i = 0; i < n; i++) { const {image} = await d.decode({frameIndex: i}); take(image, image.displayWidth, image.displayHeight, Math.max(20, (image.duration || 100000) / 1000)); image.close(); } d.close();
+  } else { const im = await createImageBitmap(blob); take(im, im.width, im.height, 100); im.close(); }
+  return {w, h, frames};
+}
+function heart() {                             // the sample shown until there is a picture
+  const A = ['...###....###...', '..#####..#####..', '..############..', '..############..', '...##########...', '....########....', '.....######.....', '......####......', '.......##.......'], fr = k => { const d = new Uint8ClampedArray(576); A.forEach((r, y) => [...r].forEach((q, x) => d.set(q === '#' ? [255 * k, 40 * k, 90 * k, 255] : [10, 14, 50, 255], (y * 16 + x) * 4))); return d; };
+  return {w: 16, h: 9, frames: [[1, 160], [.75, 120], [1, 160], [.6, 620]].map(([k, ms]) => ({data: fr(k), ms}))};
+}
+const push = pick => send({images: pics.length ? pics.map(p => p.im) : [heart()], pick});
+function shelf() {
+  $('pics').replaceChildren(...pics.map((p, i) => el('div', {className: 'pic'}, el('button', {title: p.name, ariaLabel: 'Show ' + p.name, onclick: () => { S.pic = i; save(); send({pick: i}); }}, el('img', {src: p.url, alt: ''})),
+    el('button', {className: 'x', textContent: '×', ariaLabel: 'Remove ' + p.name, onclick: async () => { pics = pics.filter(q => q !== p); await store(true, s => s.delete(p.id)); URL.revokeObjectURL(p.url); S.pic = 0; push(0); shelf(); }}), el('small', {textContent: p.name}))));
+}
+async function load(r) { pics.push({id: r.id, name: r.name, url: URL.createObjectURL(r.blob), im: await decode(r.blob)}); }
+async function addFiles(list) {
+  const bad = []; list = [...list]; for (const f of list) { busy = `Opening ${f.name}…`; note(); try { const r = {name: f.name, blob: f}; await load(r); pics[pics.length - 1].id = await store(true, s => s.add(r)); } catch (e) { bad.push(f.name); } }
+  busy = bad.length ? `Could not open ${bad.join(', ')}. Use PNG, JPG, GIF or WebP files.` : ''; if (bad.length) setTimeout(() => { busy = ''; note(); }, 6000);
+  if (list.length > bad.length) { S.pic = pics.length - 1; save(); push(S.pic); shelf(); } note();
+}
+$('pickfile').onclick = () => $('file').click(); $('file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); }); addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); if (e.dataTransfer.files.length) { if (S.mode !== 'image') open('image'); addFiles(e.dataTransfer.files); } });
+addEventListener('paste', e => { const f = [...e.clipboardData.files]; if (f.length) { if (S.mode !== 'image') open('image'); addFiles(f); } });
+
+send({best: {...S.best}, link: S.link}); sendCal(); energy(); push(0); open(S.mode);
+(async () => { try { for (const r of await store(false, s => s.getAll())) try { await load(r); } catch (e) { console.warn('skipped', r.name); } } catch (e) { console.warn(e); } if (pics.length) push(Math.min(S.pic || 0, pics.length - 1)); shelf(); })();
+}
+</script>
+</body>
+</html>

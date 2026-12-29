@@ -1,0 +1,247 @@
+1
+00:00:00,350 --> 00:00:02,810
+Wave at this, and it ripples like water.
+
+2
+00:00:02,910 --> 00:00:05,480
+Not long ago, it was junk in my drawer.
+
+3
+00:00:06,583 --> 00:00:08,383
+A strip of LEDs.
+
+4
+00:00:08,403 --> 00:00:11,623
+A tiny computer called an ESP32.
+
+5
+00:00:11,643 --> 00:00:12,923
+A power supply.
+
+6
+00:00:13,023 --> 00:00:15,033
+All of them waiting for an idea.
+
+7
+00:00:15,692 --> 00:00:17,312
+The packet said a hundred and fifty
+
+8
+00:00:17,332 --> 00:00:18,742
+lights.
+
+9
+00:00:18,842 --> 00:00:19,882
+So I counted.
+
+10
+00:00:19,902 --> 00:00:22,122
+A hundred and forty-eight.
+
+11
+00:00:22,222 --> 00:00:24,835
+Luckily, I needed a hundred and forty-four.
+
+12
+00:00:24,855 --> 00:00:27,382
+Sixteen across, nine down.
+
+13
+00:00:27,402 --> 00:00:28,832
+The shape of a TV.
+
+14
+00:00:29,458 --> 00:00:31,438
+So I drew a flat screen.
+
+15
+00:00:31,538 --> 00:00:33,318
+It looked like every other flat screen.
+
+16
+00:00:33,338 --> 00:00:35,488
+And it was too tall for my printer.
+
+17
+00:00:36,417 --> 00:00:37,517
+So I bent it.
+
+18
+00:00:40,833 --> 00:00:43,593
+LED strips hate bending sideways.
+
+19
+00:00:43,693 --> 00:00:44,733
+So they don't.
+
+20
+00:00:44,753 --> 00:00:47,523
+All nine strips stay perfectly straight.
+
+21
+00:00:47,623 --> 00:00:50,013
+Only the wall behind them curves.
+
+22
+00:00:50,113 --> 00:00:52,033
+And now it fits the printer.
+
+23
+00:00:52,053 --> 00:00:53,793
+Three pieces, standing up.
+
+24
+00:00:54,417 --> 00:00:56,427
+It takes three wires.
+
+25
+00:00:56,527 --> 00:00:58,647
+Five volts brings the power.
+
+26
+00:00:58,667 --> 00:01:00,087
+Ground takes it back.
+
+27
+00:01:00,107 --> 00:01:01,807
+And data does the talking.
+
+28
+00:01:02,208 --> 00:01:03,988
+Each light keeps the first colour it
+
+29
+00:01:04,008 --> 00:01:06,138
+hears, and passes the rest along.
+
+30
+00:01:06,238 --> 00:01:08,638
+So one wire can run all of them, down
+
+31
+00:01:08,658 --> 00:01:10,938
+one row, and back along the next.
+
+32
+00:01:11,542 --> 00:01:13,022
+Everything was connected.
+
+33
+00:01:13,042 --> 00:01:14,402
+I switched it on.
+
+34
+00:01:14,802 --> 00:01:15,682
+Nothing.
+
+35
+00:01:17,583 --> 00:01:19,483
+A hundred and forty-four lights, one
+
+36
+00:01:19,503 --> 00:01:21,993
+tiny computer, all that work.
+
+37
+00:01:22,093 --> 00:01:24,253
+And I'd forgotten the five volts.
+
+38
+00:01:25,708 --> 00:01:26,488
+There.
+
+39
+00:01:27,738 --> 00:01:29,018
+Hello, world.
+
+40
+00:01:32,958 --> 00:01:34,918
+White came out a bit blue-green.
+
+41
+00:01:34,938 --> 00:01:36,858
+So I taught it what white is.
+
+42
+00:01:36,958 --> 00:01:38,998
+And at full power it could pull almost
+
+43
+00:01:39,018 --> 00:01:42,378
+nine amps. So I taught it manners, too.
+
+44
+00:01:42,398 --> 00:01:44,178
+Four, maximum.
+
+45
+00:01:44,942 --> 00:01:46,694
+Every picture is just four hundred and
+
+46
+00:01:46,714 --> 00:01:47,782
+thirty-two numbers.
+
+47
+00:01:47,802 --> 00:01:49,912
+Fifty times a second.
+
+48
+00:01:50,012 --> 00:01:51,992
+So I built an app to send them.
+
+49
+00:01:53,192 --> 00:01:56,712
+Fire. Music. Whatever is on my screen.
+
+50
+00:01:56,732 --> 00:01:57,692
+Tetris.
+
+51
+00:01:57,822 --> 00:02:01,132
+And Snake. My screen, my rules.
+
+52
+00:02:01,833 --> 00:02:03,283
+Then I gave it eyes.
+
+53
+00:02:03,383 --> 00:02:05,083
+The webcam doesn't know what a hand
+
+54
+00:02:05,103 --> 00:02:07,543
+is. It only asks one thing.
+
+55
+00:02:07,563 --> 00:02:08,703
+What changed?
+
+56
+00:02:09,208 --> 00:02:11,628
+Wherever something moved, the app drops
+
+57
+00:02:11,648 --> 00:02:13,298
+a stone in a pond.
+
+58
+00:02:13,398 --> 00:02:15,658
+Every point tugs on its neighbours.
+
+59
+00:02:15,678 --> 00:02:17,528
+And that's all a wave is.
+
+60
+00:02:18,250 --> 00:02:20,420
+I didn't build this from something new.
+
+61
+00:02:20,520 --> 00:02:22,290
+It was already in a drawer.
+
+62
+00:02:22,390 --> 00:02:24,410
+So. What's in yours?

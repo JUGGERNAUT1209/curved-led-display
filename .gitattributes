@@ -1,0 +1,13 @@
+* text=auto
+# Windows batch files need Windows line endings
+*.bat text eol=crlf
+*.stl binary
+*.step binary
+*.mp4 binary
+*.jpg binary
+*.png binary
+# Big generated files: do not count them as source code
+viewer/assembly_model.js linguist-generated
+viewer/simulator.html linguist-generated
+viewer/lib/* linguist-vendored
+hardware/source/clamp.json linguist-generated

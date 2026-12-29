@@ -1,0 +1,16 @@
+# Private: the address of your display, written by Wi-Fi Setup
+apps/pc_link/display_address.txt
+
+# Your own LED Studio settings, looks and pictures
+apps/led_studio/window_data/
+
+# Made on your PC by apps/BUILD_APPS.bat
+*.exe
+
+# Made by the design scripts
+hardware/source/scripts/
+hardware/source/__pycache__/
+firmware/**/build/
+
+.DS_Store
+Thumbs.db

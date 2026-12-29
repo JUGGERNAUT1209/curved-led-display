@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LED display simulator</title>
+<meta name="description" content="A simulator for a curved 16 by 9 LED display on a pegboard: 16 light effects including fire, plasma, rain, ripples, scrolling text, a clock and your own images, shown through the white diffuser with or without a pixel grid. It also shows live power draw against a 10 A supply, the zigzag wiring and LED numbers, the ESP32 test modes, and how the display looks from the desk or the doorway.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#16181c);--ink:light-dark(#16181c,#ececea);--mute:light-dark(#5d6168,#a3a7ad);--line:light-dark(#e3e0d9,#2c2f35);--acc:#d6246e;--chip:light-dark(#efede7,#22252a);--ok:light-dark(#1d7a4a,#4fcf8a);--warn:light-dark(#a35a00,#f0a640);--bad:light-dark(#b3261e,#ff6b61)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 370px}
+#stage{position:relative;background:#0b0c0e;overflow:hidden}
+canvas#gl{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;top:14px;left:14px;background:rgba(14,15,18,.78);color:#eee;border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px 14px;min-width:190px}
+#hud .big{font:800 30px/1.1 Archivo,sans-serif;font-variant-numeric:tabular-nums}
+#hud .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.15);margin:8px 0 6px;overflow:hidden}
+#hud .bar i{display:block;height:100%;width:0;background:#4fcf8a}
+#hud small{display:block;color:#b9bcc2;font-size:13px}
+#fxname{position:absolute;top:14px;right:14px;color:#ddd;background:rgba(14,15,18,.7);border-radius:8px;padding:6px 12px;font-size:14px}
+#hint{position:absolute;bottom:12px;left:14px;color:#9a9da3;font-size:13px}
+aside{border-left:1px solid var(--line);overflow:auto;padding:18px 18px 28px}
+h1{font-size:24px;line-height:1.15;margin:0 0 4px;font-weight:800}
+.sub{color:var(--mute);margin:0 0 12px;font-size:14px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:20px 0 8px}
+button,select,input[type=text]{font:inherit;font-size:15px;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--chip);color:var(--ink)}
+button{cursor:pointer}
+button[aria-pressed=true],button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;position:sticky;top:-18px;background:var(--bg);padding:6px 0;z-index:2}
+#tabs button{padding:0 4px;font-size:13px}
+.fxgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.fxgrid button{text-align:left;font-size:14px;line-height:1.2;padding:6px 10px}
+.fxgrid button span{color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px}
+.fxgrid button[aria-pressed=true] span{color:inherit;opacity:.7}
+.note{background:var(--chip);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:10px}
+.note b{display:block;font-size:15px}
+code{font-size:13px;background:light-dark(#e3e0d9,#2c2f35);padding:1px 5px;border-radius:4px}
+label.rng{display:block;margin-top:10px;font-size:14px}
+label.rng span{float:right;color:var(--mute);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);height:36px;margin:0}
+input[type=text]{width:100%}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.seg button{font-size:14px;padding:0 6px}
+#drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;font-size:14px;color:var(--mute);margin-top:10px;cursor:pointer}
+#drop.over{border-color:var(--acc);color:var(--ink)}
+textarea{width:100%;height:120px;font:12px/1.4 ui-monospace,monospace;background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px}
+.stat{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:14px;margin-top:8px}
+.stat b{font-variant-numeric:tabular-nums;text-align:right}
+canvas.chart{width:100%;display:block;margin-top:6px;border-radius:8px;background:var(--chip)}
+.chk{display:flex;gap:10px;align-items:center;min-height:40px;font-size:14px;border-bottom:1px solid var(--line);cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+#hover{font-size:14px;min-height:22px;color:var(--mute);margin-top:4px}
+.rowbar{display:grid;grid-template-columns:86px 1fr 44px;gap:8px;align-items:center;font-size:13px;margin:3px 0}
+.rowbar i{display:block;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.rowbar i b{display:block;height:100%}
+.rowbar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;color:var(--mute)}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.views button{font-size:14px;text-align:left;line-height:1.2;padding:6px 10px}
+.views button small{display:block;opacity:.7;font-size:12px}
+.small{font-size:14px;color:var(--mute)}
+#pcard{position:absolute;right:14px;bottom:14px;max-width:300px;background:rgba(14,15,18,.88);color:#eee;border-radius:10px;padding:12px 14px;font-size:14px;pointer-events:none}
+#pcard b{display:block;font-size:16px;margin-bottom:2px}
+#pcard .dim{color:#9aa0a8}
+#pload{position:absolute;inset:0;display:grid;place-items:center;color:#d8d8d8;font-size:15px;pointer-events:none}
+.stepbox{background:var(--chip);border-radius:10px;padding:10px 12px;margin-top:8px}
+.stepbox b{display:block;font-size:15px}
+.stepbox p{margin:4px 0 0;font-size:14px}
+.dots{display:flex;gap:4px;margin-top:10px}
+.dots i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+.dots i.on{background:var(--acc)}
+.plist{list-style:none;margin:0;padding:0}
+.plist label{display:flex;gap:10px;align-items:center;min-height:40px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
+.plist input{width:18px;height:18px;accent-color:var(--acc)}
+.plist .sw{width:14px;height:14px;border-radius:3px;flex:none;border:1px solid rgba(0,0,0,.25)}
+.plist .n{margin-left:auto;color:var(--mute);font-size:13px}
+.plist li.off{opacity:.45}
+button:disabled{opacity:.5;cursor:default}
+[hidden]{display:none!important}
+@media(max-width:820px){body{grid-template-columns:1fr;grid-template-rows:56vh auto;overflow:auto}aside{border-left:0;border-top:1px solid var(--line)}#tabs{top:0}#hud{padding:8px 10px;min-width:150px}#hud .big{font-size:24px}#fxname{display:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" aria-label="3D view of the lit display on the pegboard"></canvas>
+  <div id="hud"><div class="big" id="amps">0.0 A</div><div class="bar"><i id="ampbar"></i></div><small id="ampnote">of the 10 A supply</small></div>
+  <div id="fxname"></div>
+  <div id="pload" hidden></div>
+  <div id="pcard" aria-live="polite" hidden></div>
+  <div id="hint">Drag to orbit · scroll to zoom · right-drag to pan</div>
+</div>
+<aside>
+  <h1>LED display simulator</h1>
+  <p class="sub">Try every effect before you build. The <code>led_effects</code> firmware runs them the same way on the real display. To see the parts and how they go together, open the <a href="assembly.html">assembly viewer</a>.</p>
+  <div id="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-fx" aria-controls="p-fx">Effects</button>
+    <button role="tab" id="tab-power" aria-controls="p-power">Power</button>
+    <button role="tab" id="tab-wire" aria-controls="p-wire">Wiring</button>
+    <button role="tab" id="tab-view" aria-controls="p-view">View</button>
+  </div>
+
+  <section id="p-fx" role="tabpanel" aria-labelledby="tab-fx">
+    <h2>Effect</h2>
+    <div class="fxgrid" id="fxgrid"></div>
+    <div class="note" id="fxinfo"></div>
+    <label class="rng" id="l-speed">Speed <span id="v-speed"></span><input type="range" id="speed" min="1" max="10" step="1"></label>
+    <label class="rng" id="l-hue">Colour shift <span id="v-hue"></span><input type="range" id="hue" min="0" max="255" step="1"></label>
+    <div id="textbox" hidden><h2>Text</h2><input type="text" id="text" maxlength="60" aria-label="Scrolling text"></div>
+    <div id="imgbox" hidden>
+      <h2>Your image or GIF</h2>
+      <div id="drop" tabindex="0" role="button">Drop an image or GIF here, or choose a file. It is shrunk to 16 × 9 pixels.</div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <div class="seg" style="margin-top:8px;grid-template-columns:1fr 1fr"><button data-fit="cover">Fill the display</button><button data-fit="contain">Fit inside</button></div>
+      <div class="row" style="margin-top:8px"><button id="export">Get the code for the ESP32</button></div>
+      <div id="exportbox" hidden><textarea id="code" readonly aria-label="image.h code"></textarea>
+        <div class="row" style="margin-top:6px"><button id="copy">Copy</button><button id="dl">Download image.h</button><span id="copied" class="small"></span></div>
+        <p class="small">Save it over <code>firmware/led_effects/image.h</code> and upload again.</p></div>
+    </div>
+    <h2>Diffuser</h2>
+    <div class="seg" id="looks"><button data-look="dark">Dark grid</button><button data-look="white">White grid</button><button data-look="none">No grid</button></div>
+  </section>
+
+  <section id="p-power" role="tabpanel" aria-labelledby="tab-power" hidden>
+    <label class="rng">Brightness <span id="v-bright"></span><input type="range" id="bright" min="0" max="255" step="1"></label>
+    <h2>Power cap in config.h (mA)</h2>
+    <div class="seg" id="caps" style="grid-template-columns:repeat(4,1fr)"><button data-cap="2000">2000</button><button data-cap="4000">4000</button><button data-cap="8000">8000</button><button data-cap="0">None</button></div>
+    <div class="stat">
+      <span>Current now (real LEDs)</span><b id="s-real"></b>
+      <span>FastLED's own estimate</span><b id="s-fast"></b>
+      <span>Brightness after the cap</span><b id="s-bc"></b>
+      <span>Full white with this cap</span><b id="s-white"></b>
+    </div>
+    <div class="note" id="capnote"></div>
+    <h2>Last 20 seconds</h2>
+    <canvas class="chart" id="hist" aria-label="Current over the last 20 seconds"></canvas>
+    <h2>Current used by each row</h2>
+    <canvas class="chart" id="strips" aria-label="Current in each of the 9 rows"></canvas>
+    <p class="small">FastLED's estimate is about a third lower than what real LEDs draw, so a cap of 4000 means about 6 A from the supply. The ESP32 adds about 0.1 A.</p>
+  </section>
+
+  <section id="p-wire" role="tabpanel" aria-labelledby="tab-wire" hidden>
+    <p style="font-size:14px;margin:6px 0">As wired in the build guide, seen from the front. The cable joins at the top left (pink arrow). Data then zigzags down, and three short wires join each row to the next: red is +5V, green is data, white is GND.</p>
+    <canvas class="chart" id="map" aria-label="Wiring map of all 144 LEDs"></canvas>
+    <div id="hover">Point at an LED to see its number.</div>
+    <label class="chk"><input type="checkbox" id="nums"> Show LED numbers</label>
+    <h2>ESP32 test modes</h2>
+    <div class="fxgrid" id="tests"></div>
+    <div class="note" id="testinfo"></div>
+    <h2>Settings in config.h</h2>
+    <p class="small" style="margin:0 0 4px">Change these to see what a wrong setting does. Only SERPENTINE on matches the build guide.</p>
+    <label class="chk"><input type="checkbox" id="serp"> <span><code>SERPENTINE</code> zigzag rows</span></label>
+    <label class="chk"><input type="checkbox" id="right"> <span><code>FIRST_LED_AT_RIGHT</code></span></label>
+    <label class="chk"><input type="checkbox" id="bottom"> <span><code>FIRST_ROW_AT_BOTTOM</code></span></label>
+  </section>
+
+  <section id="p-view" role="tabpanel" aria-labelledby="tab-view" hidden>
+    <h2>Look from</h2>
+    <div class="views" id="views"></div>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="room"> Room lights on</label>
+    <h2>How much of each row you see from here</h2>
+    <div id="rows"></div>
+    <p class="small">100 % means the row faces you. The figures follow the camera, so drag around to check any spot in the room.</p>
+  </section>
+</aside>
+
+<script src="lib/three.js"></script>
+<script>
+if (typeof THREE === 'undefined') {   // e.g. the page was opened from inside the ZIP, without its other files
+  const m = document.createElement('div'); m.setAttribute('role', 'alert');
+  m.style.cssText = 'position:fixed;inset:0;z-index:99;display:grid;place-content:center;padding:24px;background:#fbfaf7;color:#16181d;font:16px/1.5 system-ui,sans-serif';
+  m.innerHTML = '<div style="max-width:30em"><h1 style="font-size:22px;margin:0 0 10px">The 3D part did not load</h1><p style="margin:0 0 10px">Did you open this page from inside the ZIP file? Unpack the ZIP first: right-click it, choose <b>Extract All</b>, then open the page from the new folder.</p><p style="margin:0 0 14px">Otherwise, reload the page.</p><button onclick="location.reload()" style="font:inherit;padding:10px 16px;border:0;border-radius:8px;background:#16181d;color:#fff;cursor:pointer">Reload page</button></div>';
+  document.body.append(m); throw new Error('three.js or the model did not load');
+}
+</script>
+<script>
+{
+// ===== display model =====================================================
+const W = 16, H = 9, N = W * H;
+const FONT = %%FONT%%;               // 5 x 7, ASCII 32..126, one byte per column, bit 0 at the top
+const DIG = [[7,5,5,5,7],[2,6,2,2,7],[7,1,7,4,7],[7,1,7,1,7],[5,5,7,1,1],[7,4,7,1,7],[7,4,7,5,7],[7,1,1,1,1],[7,5,7,5,7],[7,5,7,1,7]];
+const HEART = %%HEART%%;
+
+const $ = id => document.getElementById(id);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const saved = window.claude?.hot?.data || {};
+const S = Object.assign({fx: 1, speed: 5, hue: 0, text: 'HELLO', look: 'dark', bright: 128, cap: 4000, serp: true, right: false,
+  bottom: false, test: -1, view: 'front', room: true, tab: 'fx', nums: false, fit: 'cover'}, saved);
+window.claude?.hot?.snapshot?.(() => S);
+
+// ===== shared helpers (the firmware has the same ones) ===================
+const px = new Float32Array(N * 3);          // what the effect draws: x left to right, y top to bottom
+const leds = new Float32Array(N * 3);        // the strip, in wiring order
+const rnd = n => Math.floor(Math.random() * n);
+function hsv(h, s, v) {
+  h = ((h % 256) + 256) % 256; s /= 255; v /= 255;
+  const hh = h / 256 * 6, i = Math.floor(hh), f = hh - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+  const c = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i];
+  return [c[0] * 255, c[1] * 255, c[2] * 255];
+}
+function heatColor(t) {
+  const t192 = (t * 192) >> 8, ramp = (t192 & 63) << 2;
+  return t192 & 128 ? [255, 255, ramp] : t192 & 64 ? [255, ramp, 0] : [ramp, 0, 0];
+}
+function hash(i, j, k) { return ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(k, 83492791)) & 1023) / 1023; }
+function noise3(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const sm = a => a * a * (3 - 2 * a), u = sm(x - xi), v = sm(y - yi), w = sm(z - zi), L = (a, b, t) => a + (b - a) * t;
+  const c = (dx, dy, dz) => hash(xi + dx, yi + dy, zi + dz);
+  return L(L(L(c(0,0,0), c(1,0,0), u), L(c(0,1,0), c(1,1,0), u), v), L(L(c(0,0,1), c(1,0,1), u), L(c(0,1,1), c(1,1,1), u), v), w);
+}
+const set = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const i = (y * W + x) * 3; px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; };
+const add = (x, y, c) => { const i = (y * W + x) * 3; for (let k = 0; k < 3; k++) px[i + k] = Math.min(255, px[i + k] + c[k]); };
+const fade = k => { for (let i = 0; i < px.length; i++) px[i] *= k; };
+const clear = () => px.fill(0);
+const fill = c => { for (let i = 0; i < N; i++) { px[i * 3] = c[0]; px[i * 3 + 1] = c[1]; px[i * 3 + 2] = c[2]; } };
+let tt = 0, dtS = 0, acc = 0;
+function ticks(ms) { acc += dtS; let n = 0; while (acc >= ms && n < 4) { acc -= ms; n++; } if (acc > ms) acc = 0; return n; }
+
+// ===== effects (same order and numbers as the firmware) ===================
+let st = {};
+let frames = [{data: heartFrame(), ms: 1000}];
+function heartFrame() {
+  const d = new Uint8Array(N * 3);
+  HEART.forEach((r, y) => [...r].forEach((ch, x) => { const i = (y * W + x) * 3; if (ch === '#') { d[i] = 255; d[i + 1] = 30; d[i + 2] = 70; } else { d[i] = 6; d[i + 1] = 10; d[i + 2] = 40; } }));
+  return d;
+}
+function spawnComet(c, anywhere) {
+  c.y = rnd(H); c.vx = (0.25 + Math.random() * 0.45) * (rnd(2) ? 1 : -1);
+  c.x = anywhere ? rnd(W) : c.vx > 0 ? -1 : W; c.h = rnd(96);
+}
+function seedLife() { st.a = new Uint8Array(N); st.age = new Uint8Array(N); for (let i = 0; i < N; i++) st.a[i] = Math.random() < 0.35 ? 1 : 0; st.gen = 0; st.same = 0; st.last = -1; }
+const FX = [
+  {name: 'Rainbow', base: 0, info: 'A diagonal rainbow sliding across. Bright, so it draws a lot of current.', run(b) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) set(x, y, hsv(b + x * 12 + y * 6 - tt * 0.06, 255, 255)); }},
+  {name: 'Plasma', base: 0, info: 'Three slow waves mixed together. Soft and always moving.', run(b) {
+    const t = tt * 0.0012;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const v = (Math.sin(x * 0.45 + t) + Math.sin(y * 0.65 - 2 * t) + Math.sin((x + y) * 0.3 + t / 2)) / 3;
+      set(x, y, hsv(b + (v * 0.5 + 0.5) * 255 + tt * 0.01, 255, 255));
+    } }},
+  {name: 'Fire', base: 0, noHue: true, info: 'Flames rising from the bottom row, one per column. Looks best with no grid.', init() { st.heat = Array.from({length: W}, () => new Uint8Array(H)); }, run() {
+    for (let n = ticks(30); n > 0; n--) for (const h of st.heat) {
+      for (let k = 0; k < H; k++) h[k] = Math.max(0, h[k] - rnd(Math.floor(550 / H) + 2));
+      for (let k = H - 1; k >= 2; k--) h[k] = Math.floor((h[k - 1] + 2 * h[k - 2]) / 3);
+      if (rnd(256) < 120) { const k = rnd(3); h[k] = Math.min(255, h[k] + 160 + rnd(96)); }
+    }
+    st.heat.forEach((h, x) => { for (let k = 0; k < H; k++) set(x, H - 1 - k, heatColor(h[k])); }); }},
+  {name: 'Aurora', base: 96, info: 'Northern lights: bands of green and teal drifting slowly.', run(b) {
+    const t = tt * 0.00025;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const n = noise3(x * 0.16 + t * 2, y * 0.28, t), band = Math.max(0, 1 - Math.abs(n - 0.5) * 4);
+      set(x, y, hsv(b + n * 70 - 20, 220, Math.pow(band, 1.5) * 255));
+    } }},
+  {name: 'Matrix rain', base: 96, info: 'Falling green code with fading trails.', init() { st.pos = []; st.per = []; st.cnt = []; for (let x = 0; x < W; x++) { st.pos[x] = -rnd(12); st.per[x] = 1 + rnd(2); st.cnt[x] = 0; } }, run(b) {
+    for (let n = ticks(60); n > 0; n--) {
+      fade(0.8);
+      for (let x = 0; x < W; x++) {
+        if (++st.cnt[x] >= st.per[x]) { st.cnt[x] = 0; if (++st.pos[x] >= H + 4) { st.pos[x] = -rnd(10); st.per[x] = 1 + rnd(2); } }
+        if (st.pos[x] >= 0 && st.pos[x] < H) set(x, st.pos[x], hsv(b, 140, 255));
+      }
+    } }},
+  {name: 'Twinkle', base: 140, info: 'Random stars that flash and fade. Very low power.', run(b) {
+    for (let n = ticks(40); n > 0; n--) { fade(0.9); if (Math.random() < 0.7) set(rnd(W), rnd(H), hsv(b + rnd(64), 170, 255)); } }},
+  {name: 'Ripples', base: 150, info: 'Rings spreading out like drops on water.', init() { st.r = [0, 4, 8].map(r => ({cx: rnd(W), cy: rnd(H), r, h: rnd(256)})); }, run(b) {
+    for (let n = ticks(30); n > 0; n--) for (const q of st.r) { q.r += 0.15; if (q.r > 12) Object.assign(q, {cx: rnd(W), cy: rnd(H), r: 0, h: rnd(256)}); }
+    clear();
+    for (const q of st.r) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const d = Math.hypot(x - q.cx, (y - q.cy) * 1.1), v = Math.max(0, 1 - Math.abs(d - q.r) / 1.3) * Math.max(0, 1 - q.r / 12);
+      if (v > 0) add(x, y, hsv(b + q.h, 255, v * 255));
+    } }},
+  {name: 'Comets', base: 0, info: 'Streaks shooting sideways along the rows.', init() { st.c = []; for (let i = 0; i < 5; i++) { st.c.push({}); spawnComet(st.c[i], true); } }, run(b) {
+    for (let n = ticks(30); n > 0; n--) {
+      fade(0.78);
+      for (const c of st.c) {
+        c.x += c.vx;
+        if (c.x < -3 || c.x > W + 2) spawnComet(c, false);
+        const xi = Math.round(c.x);
+        if (xi >= 0 && xi < W) set(xi, c.y, hsv(b + c.h, 200, 255));
+      }
+    } }},
+  {name: 'Game of Life', base: 80, info: 'Conway\'s cells living and dying. Starts again when it settles.', init() { seedLife(); }, run(b) {
+    for (let n = ticks(220); n > 0; n--) {
+      const a = st.a, nx = new Uint8Array(N); let count = 0;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        let k = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) k += a[((y + dy + H) % H) * W + (x + dx + W) % W];
+        const i = y * W + x, live = a[i] ? (k === 2 || k === 3) : k === 3;
+        nx[i] = live ? 1 : 0; st.age[i] = live ? Math.min(30, st.age[i] + 1) : 0; count += nx[i];
+      }
+      st.a = nx; st.gen++;
+      st.same = count === st.last ? st.same + 1 : 0; st.last = count;
+      if (st.same > 10 || st.gen > 160 || count === 0) seedLife();
+      for (let i = 0; i < N; i++) { const x = i % W, y = (i - x) / W; if (st.a[i]) set(x, y, hsv(b + st.age[i] * 5, 200, 255)); else for (let k = 0; k < 3; k++) px[i * 3 + k] *= 0.5; }
+    } }},
+  {name: 'Lava lamp', base: 0, info: 'Warm blobs that float, merge and split.', run(b) {
+    const t = tt * 0.0006, A = [0.9, 1.3, 0.7, 1.1], P = [0, 1.7, 3.1, 4.4], B = [1.1, 0.8, 1.4, 0.6], Q = [0.5, 2.2, 1.1, 3.7];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let f = 0;
+      for (let i = 0; i < 4; i++) { const cx = 7.5 + 6.5 * Math.sin(t * A[i] + P[i]), cy = 4 + 3.6 * Math.sin(t * B[i] + Q[i]); f += 5.3 / ((x - cx) ** 2 + (y - cy) ** 2 + 0.5); }
+      const v = Math.min(1, Math.max(0, (f - 0.7) * 1.5));
+      set(x, y, hsv(b + Math.min(f, 3) * 12, 255, 40 + v * 215));
+    } }},
+  {name: 'Mood lamp', base: 16, info: 'One soft colour that slowly breathes. Use Colour shift to choose it.', run(b) {
+    const v = 0.75 + 0.25 * Math.sin(tt * 0.0015), h = b + 12 * Math.sin(tt * 0.0003);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) set(x, y, hsv(h, 200, v * 255 * (1 - 0.25 * y / (H - 1)))); }},
+  {name: 'Warm white', base: 0, noHue: true, noSpeed: true, info: 'Every LED warm white, as a room light. Also the worst case for power.', run() { fill([255, 170, 90]); }},
+  {name: 'Scrolling text', base: 20, info: 'Your text in a 5 × 7 font. About 2½ letters fit at once.', run(b) {
+    if (st.text !== S.text) { st.text = S.text; st.cols = []; for (const ch of S.text) { let c = ch.charCodeAt(0) - 32; if (c < 0 || c > 94) c = 31; for (let k = 0; k < 5; k++) st.cols.push(FONT[c * 5 + k]); st.cols.push(0); } st.off = 0; }
+    for (let n = ticks(80); n > 0; n--) if (++st.off >= st.cols.length + W) st.off = 0;
+    clear();
+    for (let x = 0; x < W; x++) { const i = st.off + x - W; if (i < 0 || i >= st.cols.length) continue; for (let r = 0; r < 7; r++) if ((st.cols[i] >> r) & 1) set(x, r + 1, hsv(b + i * 3, 220, 255)); } }},
+  {name: 'Clock', base: 140, noSpeed: true, info: 'Hours and minutes, with the seconds filling the bottom row. The ESP32 needs Wi-Fi to know the time.', run(b) {
+    const d = new Date(), hh = d.getHours(), mm = d.getMinutes(), ss = d.getSeconds();
+    clear();
+    const c = hsv(b, 180, 255), dig = (n, x0) => DIG[n].forEach((row, r) => { for (let k = 0; k < 3; k++) if ((row >> (2 - k)) & 1) set(x0 + k, r + 2, c); });
+    dig(Math.floor(hh / 10), 0); dig(hh % 10, 4); dig(Math.floor(mm / 10), 8); dig(mm % 10, 12);
+    if (d.getMilliseconds() < 500) { set(7, 3, c); set(7, 5, c); }
+    for (let x = 0; x <= Math.floor(ss * W / 60); x++) set(x, 8, hsv(b, 180, 60)); }},
+  {name: 'Audio bars', base: 96, info: 'A music visualiser. Here, and on the ESP32 without a microphone, it plays a made-up beat. An INMP441 microphone would make it react to real sound.', init() { st.lvl = new Float32Array(W); st.pk = new Float32Array(W); }, run(b) {
+    for (let n = ticks(40); n > 0; n--) {
+      const beat = Math.pow(Math.max(0, Math.sin(tt * 0.0075)), 8);
+      for (let i = 0; i < W; i++) {
+        let target = (0.35 + 0.3 * Math.sin(tt * 0.004 + i * 0.7) + 0.25 * Math.sin(tt * 0.0023 - i * 1.3)) * (0.55 + 0.45 * beat) + Math.random() * 0.15;
+        target = Math.min(1, Math.max(0, target));
+        st.lvl[i] += (target - st.lvl[i]) * 0.45;
+        st.pk[i] = st.lvl[i] * H > st.pk[i] ? st.lvl[i] * H : Math.max(0, st.pk[i] - 0.15);
+      }
+    }
+    clear();
+    for (let i = 0; i < W; i++) {
+      const h = Math.round(st.lvl[i] * H);
+      for (let k = 0; k < h; k++) set(i, H - 1 - k, hsv(b - k * 11, 255, 255));
+      set(i, H - 1 - Math.min(H - 1, Math.floor(st.pk[i])), [200, 200, 200]);
+    } }},
+  {name: 'Your image', base: 0, noHue: true, info: 'A picture or GIF. Drop your own below, then copy its code into the firmware.', init() { st.fi = 0; st.fa = 0; }, run() {
+    st.fa += dtS;
+    while (st.fa >= frames[st.fi].ms) { st.fa -= frames[st.fi].ms; st.fi = (st.fi + 1) % frames.length; }
+    const d = frames[st.fi].data; for (let i = 0; i < N * 3; i++) px[i] = d[i]; }},
+];
+
+// ===== the firmware's test modes (led_matrix_test.ino) =====================
+const sin8 = x => Math.round(128 + 127 * Math.sin((x & 255) / 256 * 2 * Math.PI));
+const TESTS = [
+  {name: 'Chase', info: 'One light walks from LED 0 to 143 in wiring order. It must run along the top row, then snake down.', run(t) {
+    for (let i = 0; i < leds.length; i++) leds[i] *= 166 / 256;
+    leds.set([255, 255, 255], (Math.floor(t / 40) % N) * 3); }},
+  {name: 'Sweep', info: 'A red column moves left to right, then a green row moves top to bottom. Both must be straight.', run(t) {
+    leds.fill(0); const s = Math.floor(t / 120) % (W + H);
+    if (s < W) for (let y = 0; y < H; y++) leds.set([255, 0, 0], XY(s, y) * 3);
+    else for (let x = 0; x < W; x++) leds.set([0, 255, 0], XY(x, s - W) * 3); }},
+  {name: 'Corners', info: 'Top left red, top right green, bottom left blue, bottom right white.', run() {
+    leds.fill(0); leds.set([255, 0, 0], XY(0, 0) * 3); leds.set([0, 255, 0], XY(W - 1, 0) * 3);
+    leds.set([0, 0, 255], XY(0, H - 1) * 3); leds.set([255, 255, 255], XY(W - 1, H - 1) * 3); }},
+  {name: 'Colours', info: 'The whole display red, green, blue, then white. A pink or dim far end means power is not reaching it.', run(t) {
+    const c = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]][Math.floor(t / 2500) % 4];
+    for (let i = 0; i < N; i++) leds.set(c, i * 3); }},
+  {name: 'Plasma', info: 'The animated demo at the end of the tests.', run(t) {
+    const q = Math.floor(t / 12) & 255;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const v = Math.floor(sin8(x * 18 + q) / 3) + Math.floor(sin8(y * 26 - q * 2) / 3) + Math.floor(sin8((x + y) * 12 + q / 2) / 3);
+      leds.set(hsv(v + q, 255, 255), XY(x, y) * 3);
+    } }},
+];
+// where the firmware sends pixel (x, y), from the settings in config.h
+function XY(x, y) {
+  const row = S.bottom ? H - 1 - y : y;
+  let col = S.right ? W - 1 - x : x;
+  if (S.serp && (row & 1)) col = W - 1 - col;
+  return row * W + col;
+}
+// where LED i really is, as wired in the guide: top left, then zigzag
+const wired = i => { const r = Math.floor(i / W), c = i % W; return [r & 1 ? W - 1 - c : c, r]; };
+
+// ===== 3D scene (units of 100 mm; x along, y up, z towards you) ===========
+const R = 1.30, LIT = 8 / 3, A = Math.PI / 3, END = LIT + 0.46, WALL = 0.28;
+const stage = $('stage'), renderer = new THREE.WebGLRenderer({canvas: $('gl'), antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const simRoot = new THREE.Group();      // everything the simulation draws
+scene.add(simRoot);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.target.set(0, 0, 0.8); controls.minDistance = 2; controls.maxDistance = 60;
+const hemi = new THREE.HemisphereLight(0xffffff, 0x58524a, 0.8 * Math.PI); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff4e6, 0.6 * Math.PI); sun.position.set(-3, 6, 8); scene.add(sun);
+const glow = new THREE.PointLight(0xffffff, 0, 7, 2); glow.position.set(0, 0, 1.7); scene.add(glow);
+
+function arcGeo(r, x0, x1, a0, a1, nx, na) {
+  const pos = [], uv = [], nor = [], idx = [];
+  for (let j = 0; j <= na; j++) { const a = a0 + (a1 - a0) * j / na, s = Math.sin(a), c = Math.cos(a);
+    for (let i = 0; i <= nx; i++) { pos.push(x0 + (x1 - x0) * i / nx, r * s, r * c); nor.push(0, s, c); uv.push(i / nx, j / na); } }
+  for (let j = 0; j < na; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, b, d, a, d, c); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
+// the lit face: a canvas painted every frame
+const TW = 1024, TH = 512, tcv = document.createElement('canvas'); tcv.width = TW; tcv.height = TH;
+const tctx = tcv.getContext('2d'), tex = new THREE.CanvasTexture(tcv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+simRoot.add(new THREE.Mesh(arcGeo(R, -LIT, LIT, -A, A, 64, 48), new THREE.MeshBasicMaterial({map: tex})));
+const dark = new THREE.MeshStandardMaterial({color: 0x27292d, roughness: .7});
+for (const s of [-1, 1]) {
+  simRoot.add(new THREE.Mesh(arcGeo(R + 0.012, s > 0 ? LIT : -END - 0.03, s > 0 ? END + 0.03 : -LIT, -A - 0.02, A + 0.02, 2, 48), dark));
+  const sh = new THREE.Shape(); sh.moveTo(WALL, -1.165);
+  for (let k = 0; k <= 40; k++) { const a = -A + 2 * A * k / 40; sh.lineTo(1.318 * Math.cos(a), 1.318 * Math.sin(a)); }
+  sh.lineTo(WALL, 1.165);
+  const cap = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, {depth: 0.03, bevelEnabled: false}).rotateY(-Math.PI / 2), dark);
+  cap.position.x = s > 0 ? END + 0.03 : -END; simRoot.add(cap);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(2 * END, 0.05, 0.66 - WALL), dark);
+  edge.position.set(0, s * 1.14, (0.66 + WALL) / 2); simRoot.add(edge);
+}
+// pegboard, wall, floor
+const pcv = document.createElement('canvas'); pcv.width = 1120; pcv.height = 560;
+{ const g = pcv.getContext('2d'); g.fillStyle = '#2b2c30'; g.fillRect(0, 0, 1120, 560); g.fillStyle = '#0d0d0f';
+  for (let y = 20, r = 0; y < 560; y += 20, r++) for (let x = r % 2 ? 40 : 20; x < 1120; x += 40) g.fillRect(x - 2.5, y - 7.5, 5, 15);
+  g.fillStyle = '#18191c'; g.fillRect(559, 0, 2, 560); }
+const ptex = new THREE.CanvasTexture(pcv); ptex.colorSpace = THREE.SRGBColorSpace; ptex.anisotropy = 8;
+const board = new THREE.Mesh(new THREE.PlaneGeometry(11.2, 5.6), new THREE.MeshStandardMaterial({map: ptex, roughness: .85}));
+board.position.z = WALL; simRoot.add(board);
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.MeshStandardMaterial({color: 0xd9d4ca, roughness: 1}));
+wall.position.z = WALL - 0.05; simRoot.add(wall);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.MeshStandardMaterial({color: 0x8a7a66, roughness: 1}));
+floor.rotation.x = -Math.PI / 2; floor.position.set(0, -14, 20); simRoot.add(floor);
+
+// ===== painting the diffuser =================================================
+const disp = new Float32Array(N * 3);   // the colour each physical LED shows, as seen
+function paint() {
+  const g = tctx, base = S.room ? 62 : 4, cw = TW / W, ch = TH / H;
+  g.globalCompositeOperation = 'source-over'; g.fillStyle = `rgb(${base},${base},${base})`; g.fillRect(0, 0, TW, TH);
+  g.globalCompositeOperation = 'lighter';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 3, r = disp[i], gg = disp[i + 1], b = disp[i + 2];
+    if (r + gg + b < 2) continue;
+    const cx = (x + .5) * cw, cy = (y + .5) * ch, c = (k, a) => `rgba(${r * k | 0},${gg * k | 0},${b * k | 0},${a})`;
+    if (S.look === 'none') {
+      const gr = g.createRadialGradient(cx, cy, 0, cx, cy, cw * 1.3);
+      gr.addColorStop(0, c(1, .95)); gr.addColorStop(.45, c(1, .5)); gr.addColorStop(1, c(1, 0));
+      g.fillStyle = gr; g.fillRect(cx - cw * 1.3, cy - cw * 1.3, cw * 2.6, cw * 2.6);
+    } else {
+      const gr = g.createRadialGradient(cx, cy, 0, cx, cy, cw * .78);
+      gr.addColorStop(0, c(1, 1)); gr.addColorStop(1, c(.5, 1));
+      g.fillStyle = gr; g.fillRect(x * cw, y * ch, cw, ch);
+    }
+  }
+  if (S.look !== 'none') {
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = S.look === 'dark' ? 'rgba(8,8,10,.92)' : 'rgba(0,0,0,.38)';
+    const lw = S.look === 'dark' ? 4 : 3;
+    for (let x = 1; x < W; x++) g.fillRect(x * cw - lw / 2, 0, lw, TH);
+    for (let y = 1; y < H; y++) g.fillRect(0, y * ch - lw / 2, TW, lw);
+  }
+  tex.needsUpdate = true;
+}
+
+// ===== power (FastLED's model for the cap, 20 mA per colour for real LEDs) ====
+const hist = [];
+let P = {};
+function capped(mW) { const req = mW * S.bright / 256; return S.cap && req > S.cap * 5 ? Math.floor(S.bright * S.cap * 5 / req) : S.bright; }
+function power() {
+  let raw = 0, real = 0; const strip = new Float32Array(H);
+  for (let i = 0; i < N; i++) {
+    const r = leds[i * 3], g = leds[i * 3 + 1], b = leds[i * 3 + 2];
+    raw += r * 80 + g * 55 + b * 75;
+    const c = (r + g * 176 / 255 + b * 240 / 255) / 255 * 20;    // mA at full brightness, after the colour correction
+    real += c; strip[Math.floor(i / W)] += c;
+  }
+  const fast = raw / 256 + N * 5 + 125, bc = capped(fast);
+  const wFast = N * (255 * 80 + 255 * 55 + 255 * 75) / 256 + N * 5 + 125, wReal = N * (255 + 176 + 240) / 255 * 20;
+  P = {realA: (real * bc / 255 + N + 80) / 1000, fastA: fast * bc / 256 / 5000, bc,
+    strip: Array.from(strip, s => (s * bc / 255 + W) / 1000), whiteA: (wReal * capped(wFast) / 255 + N + 80) / 1000};
+  return bc;
+}
+
+// ===== frame ==================================================================
+let testT = 0, fxIdx = -1, histT = 0;
+function step(dt) {
+  if (S.test >= 0) { testT += dt; TESTS[S.test].run(testT); }
+  else {
+    if (fxIdx !== S.fx) { fxIdx = S.fx; st = {}; acc = 0; clear(); FX[S.fx].init?.(); }
+    dtS = (still ? 0 : dt) * (FX[S.fx].noSpeed ? 5 : S.speed) / 5; tt += dtS;
+    if (still && fxIdx === S.fx && !st.shown) { dtS = 1500; tt += 1500; st.shown = 1; }
+    FX[S.fx].run(FX[S.fx].base + S.hue);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const j = XY(x, y) * 3, i = (y * W + x) * 3; leds[j] = px[i]; leds[j + 1] = px[i + 1]; leds[j + 2] = px[i + 2]; }
+  }
+  const bc = power(), k = Math.pow(bc / 255, 0.5);   // LEDs look brighter than linear at low settings
+  let sr = 0, sg = 0, sb = 0;
+  for (let i = 0; i < N; i++) {
+    const [x, y] = wired(i), j = (y * W + x) * 3;
+    disp[j] = leds[i * 3] * k; disp[j + 1] = leds[i * 3 + 1] * k; disp[j + 2] = leds[i * 3 + 2] * k;
+    sr += disp[j]; sg += disp[j + 1]; sb += disp[j + 2];
+  }
+  paint();
+  const m = Math.max(sr, sg, sb, 1);
+  glow.color.setRGB(sr / m, sg / m, sb / m); glow.intensity = (sr + sg + sb) / N / 255 * (S.room ? 5 : 11);
+  histT += dt; if (histT > 100) { histT = 0; hist.push(P.realA); if (hist.length > 200) hist.shift(); }
+  hud(); if (S.tab === 'power') powerPanel(); if (S.tab === 'wire') drawMap(); if (S.tab === 'view') rowsPanel();
+}
+
+// ===== panels =================================================================
+function hud() {
+  const a = P.realA, col = a > 10 ? '#ff6b61' : a > 8.5 ? '#f0a640' : '#4fcf8a';
+  $('amps').textContent = a.toFixed(1) + ' A';
+  $('ampbar').style.width = Math.min(100, a * 10) + '%'; $('ampbar').style.background = col;
+  $('ampnote').textContent = a > 10 ? 'Over the 10 A supply' : P.bc < S.bright ? 'Cap is dimming it to ' + Math.round(P.bc / S.bright * 100) + ' %' : 'of the 10 A supply';
+  $('fxname').textContent = S.test >= 0 ? 'Test: ' + TESTS[S.test].name : S.fx + '. ' + FX[S.fx].name;
+}
+const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
+function sizeCanvas(c, h) {
+  const w = c.clientWidth, d = Math.min(devicePixelRatio, 2);
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.height = h + 'px'; }
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return [g, w];
+}
+function powerPanel() {
+  $('s-real').textContent = P.realA.toFixed(2) + ' A'; $('s-fast').textContent = P.fastA.toFixed(2) + ' A';
+  $('s-bc').textContent = P.bc + ' of 255'; $('s-white').textContent = P.whiteA.toFixed(1) + ' A';
+  const html = P.whiteA > 10 ? '<b style="color:var(--bad)">Too much for a 10 A supply</b>Full white would draw ' + P.whiteA.toFixed(1) + ' A. Use a cap of 4000.'
+    : P.whiteA > 8.5 ? '<b style="color:var(--warn)">Close to the limit</b>Full white would draw ' + P.whiteA.toFixed(1) + ' A. A cap of 4000 leaves more room.'
+    : '<b style="color:var(--ok)">Safe for the 10 A supply</b>Even full white stays at ' + P.whiteA.toFixed(1) + ' A.';
+  if ($('capnote').innerHTML !== html) $('capnote').innerHTML = html;
+  let [g, w] = sizeCanvas($('hist'), 90); const h = 90, y = a => h - 6 - a / 12 * (h - 12);
+  g.strokeStyle = css('--bad'); g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, y(10)); g.lineTo(w, y(10)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = css('--mute'); g.font = '12px Archivo, sans-serif'; g.fillText('10 A supply', 6, y(10) - 4);
+  g.strokeStyle = css('--acc'); g.lineWidth = 2; g.beginPath(); hist.forEach((a, i) => { const x = w - (hist.length - 1 - i) * w / 199; i ? g.lineTo(x, y(a)) : g.moveTo(x, y(a)); }); g.stroke();
+  [g, w] = sizeCanvas($('strips'), 150); const bh = 142 / H;
+  P.strip.forEach((a, i) => {
+    const yy = 4 + i * bh;
+    g.fillStyle = css('--line'); g.fillRect(62, yy + 2, w - 124, bh - 5);
+    g.fillStyle = css('--acc'); g.fillRect(62, yy + 2, (w - 124) * Math.min(1, a), bh - 5);
+    g.fillStyle = css('--ink'); g.font = '12px Archivo, sans-serif'; g.fillText('Row ' + (i + 1), 6, yy + bh / 2 + 3);
+    g.fillText(a.toFixed(2) + ' A', w - 54, yy + bh / 2 + 3);
+  });
+}
+let mapGeom = null;
+function drawMap() {
+  const c = $('map'), w = c.clientWidth, s = (w - 48) / W, h = s * H + 12, [g] = sizeCanvas(c, h);
+  const ox = 24, oy = 6; mapGeom = {ox, oy, s};
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const j = (y * W + x) * 3;
+    g.fillStyle = `rgb(${Math.max(24, disp[j]) | 0},${Math.max(24, disp[j + 1]) | 0},${Math.max(28, disp[j + 2]) | 0})`;
+    g.fillRect(ox + x * s + 1, oy + y * s + 1, s - 2, s - 2);
+  }
+  g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 1.2; g.beginPath();
+  for (let i = 0; i < N; i++) { const [x, y] = wired(i), X = ox + (x + .5) * s, Y = oy + (y + .5) * s; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }
+  g.stroke();
+  for (let y = 0; y < H - 1; y++) {                    // three wires at alternating ends, as built
+    const right = y % 2 === 0, X = right ? ox + W * s + 1 : ox - 1, d = right ? 1 : -1;
+    [['#e23b30', right ? 1 : -1], ['#2fa455', 0], [css('--mute'), right ? -1 : 1]].forEach(([col, k]) => {
+      const a = oy + (y + .5) * s - k * 4, b = oy + (y + 1.5) * s + k * 4, m = (a + b) / 2, q = (b - a) / 2;
+      g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.ellipse(X, m, Math.min(18, 8 + (k + 1) * 4), q, 0, -Math.PI / 2, Math.PI / 2, !right); g.stroke();
+    });
+  }
+  g.fillStyle = '#d6246e'; g.beginPath(); g.moveTo(ox + 2, oy - 2); g.lineTo(ox + s * .45, oy + s * .3); g.lineTo(ox + 2, oy + s * .62); g.fill();
+  if (S.nums) {
+    g.font = `600 ${Math.max(8, s * .36)}px Archivo, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let i = 0; i < N; i++) { const [x, y] = wired(i), j = (y * W + x) * 3, lum = disp[j] * .3 + disp[j + 1] * .59 + disp[j + 2] * .11;
+      g.fillStyle = lum > 140 ? '#000' : '#fff'; g.fillText(i, ox + (x + .5) * s, oy + (y + .5) * s); }
+    g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+  }
+}
+$('map').addEventListener('pointermove', e => {
+  if (!mapGeom) return; const r = $('map').getBoundingClientRect(), {ox, oy, s} = mapGeom;
+  const x = Math.floor((e.clientX - r.left - ox) / s), y = Math.floor((e.clientY - r.top - oy) / s);
+  if (x < 0 || y < 0 || x >= W || y >= H) { $('hover').textContent = 'Point at an LED to see its number.'; return; }
+  const k = y & 1 ? W - 1 - x : x, i = y * W + k;
+  $('hover').textContent = `LED ${i}: row ${y + 1}, LED ${k + 1} of 16. The firmware sends pixel (${x}, ${y}) to LED ${XY(x, y)}` + (XY(x, y) !== i ? ', which is wrong.' : '.');
+});
+const VIEWS = [
+  {k: 'front', name: 'Straight on', d: '1.4 m away', p: [0, 0, 15]},
+  {k: 'desk', name: 'From the desk', d: 'seated, 2.5 m, to one side', p: [-10, -5, 24]},
+  {k: 'door', name: 'From the door', d: 'standing, 3.7 m, at an angle', p: [30, 2, 22]},
+  {k: 'below', name: 'From below', d: 'lying on the bed, 2 m', p: [3, -14, 16]},
+  {k: 'close', name: 'Up close', d: '60 cm, from the side', p: [-2.5, 0.8, 5.5]},
+  {k: 'wall', name: 'Whole wall', d: 'both pegboards', p: [-6, 4, 26]},
+];
+let goal = null;
+function view(k) { S.view = k; const v = VIEWS.find(v => v.k === k); goal = {p: new THREE.Vector3(...v.p), t: new THREE.Vector3(0, 0, 0.8)}; ui(); }
+controls.addEventListener('start', () => { goal = null; });
+function rowsPanel() {
+  const out = [];
+  for (let j = 0; j < H; j++) {
+    const a = (H - 1 - 2 * j) / 2 * (2 * A / H), n = new THREE.Vector3(0, Math.sin(a), Math.cos(a)), p = n.clone().multiplyScalar(R);
+    const f = Math.max(0, n.dot(camera.position.clone().sub(p).normalize())), pc = Math.round(f * 100);
+    out.push(`<div class="rowbar"><span>Row ${j + 1}${j === 0 ? ' (top)' : j === H - 1 ? ' (bottom)' : ''}</span><i><b style="width:${pc}%;background:var(${f > .5 ? '--ok' : f > .25 ? '--warn' : '--bad'})"></b></i><em>${pc} %</em></div>`);
+  }
+  const html = out.join(''); if ($('rows').innerHTML !== html) $('rows').innerHTML = html;
+}
+function ui() {
+  for (const t of ['fx', 'power', 'wire', 'view']) { $('tab-' + t).setAttribute('aria-selected', S.tab === t); $('p-' + t).hidden = S.tab !== t; }
+  const f = FX[S.fx];
+  document.querySelectorAll('#fxgrid button').forEach((b, i) => b.setAttribute('aria-pressed', S.test < 0 && i === S.fx));
+  document.querySelectorAll('#tests button').forEach((b, i) => b.setAttribute('aria-pressed', i === S.test));
+  $('fxinfo').innerHTML = S.test >= 0 ? '<b>A test mode is running</b>Pick an effect to go back, or stop the test in the Wiring tab.'
+    : `<b>${S.fx}. ${f.name}</b>${f.info}<br><span class="small">On the display: type <code>${S.fx}</code> in the Serial Monitor, or press BOOT until it comes up.</span>`;
+  $('l-speed').hidden = !!f.noSpeed; $('l-hue').hidden = !!f.noHue;
+  $('speed').value = S.speed; $('v-speed').textContent = S.speed; $('hue').value = S.hue; $('v-hue').textContent = S.hue;
+  $('textbox').hidden = f.name !== 'Scrolling text'; $('imgbox').hidden = f.name !== 'Your image';
+  if ($('text').value !== S.text) $('text').value = S.text;
+  document.querySelectorAll('#looks button').forEach(b => b.setAttribute('aria-pressed', b.dataset.look === S.look));
+  document.querySelectorAll('[data-fit]').forEach(b => b.setAttribute('aria-pressed', b.dataset.fit === S.fit));
+  $('bright').value = S.bright; $('v-bright').textContent = S.bright;
+  document.querySelectorAll('#caps button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.cap === S.cap));
+  $('nums').checked = S.nums; $('serp').checked = S.serp; $('right').checked = S.right; $('bottom').checked = S.bottom; $('room').checked = S.room;
+  $('testinfo').innerHTML = S.test >= 0 ? `<b>${TESTS[S.test].name}</b>${TESTS[S.test].info} Click it again to stop.` : '<b>No test running</b>These are the five tests in <code>led_matrix_test</code>. Run one here, then compare it with the real display.';
+  document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === S.view));
+  scene.background = new THREE.Color(S.room ? 0x3b3d42 : 0x050506);
+  hemi.intensity = Math.PI * (S.room ? .8 : .04); sun.intensity = Math.PI * (S.room ? .6 : 0);
+}
+FX.forEach((f, i) => { const b = document.createElement('button'); b.innerHTML = `<span>${i}</span>${f.name}`; b.onclick = () => { S.fx = i; S.test = -1; ui(); }; $('fxgrid').append(b); });
+TESTS.forEach((t, i) => { const b = document.createElement('button'); b.textContent = t.name; b.onclick = () => { S.test = S.test === i ? -1 : i; testT = 0; leds.fill(0); ui(); }; $('tests').append(b); });
+VIEWS.forEach(v => { const b = document.createElement('button'); b.dataset.k = v.k; b.innerHTML = `${v.name}<small>${v.d}</small>`; b.onclick = () => view(v.k); $('views').append(b); });
+const TABS = ['fx', 'power', 'wire', 'view'];
+for (const t of TABS) $('tab-' + t).onclick = () => setTab(t);
+$('tabs').addEventListener('keydown', e => { const i = TABS.indexOf(S.tab);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { setTab(TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]); $('tab-' + S.tab).focus(); } });
+$('speed').oninput = e => { S.speed = +e.target.value; ui(); };
+$('hue').oninput = e => { S.hue = +e.target.value; ui(); };
+$('text').oninput = e => { S.text = e.target.value || ' '; };
+$('bright').oninput = e => { S.bright = +e.target.value; ui(); };
+document.querySelectorAll('#looks button').forEach(b => b.onclick = () => { S.look = b.dataset.look; ui(); });
+document.querySelectorAll('#caps button').forEach(b => b.onclick = () => { S.cap = +b.dataset.cap; ui(); });
+for (const k of ['nums', 'serp', 'right', 'bottom', 'room']) $(k).onchange = e => { S[k] = e.target.checked; ui(); };
+
+// ===== your image ===============================================================
+let lastFile = null;
+async function loadImage(file) {
+  lastFile = file; const out = [];
+  const shrink = (src, sw, sh) => {
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'high';
+    const k = S.fit === 'cover' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh), dw = sw * k, dh = sh * k;
+    g.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    const d = g.getImageData(0, 0, W, H).data, f = new Uint8Array(N * 3);
+    for (let i = 0; i < N; i++) for (let k2 = 0; k2 < 3; k2++) f[i * 3 + k2] = d[i * 4 + k2];
+    return f;
+  };
+  try {
+    if (file.type === 'image/gif' && 'ImageDecoder' in window) {
+      const dec = new ImageDecoder({data: await file.arrayBuffer(), type: 'image/gif'});
+      await dec.tracks.ready; const n = Math.min(48, dec.tracks.selectedTrack.frameCount);
+      for (let i = 0; i < n; i++) { const {image} = await dec.decode({frameIndex: i}); out.push({data: shrink(image, image.displayWidth, image.displayHeight), ms: Math.max(40, (image.duration || 100000) / 1000)}); image.close(); }
+    } else { const bm = await createImageBitmap(file); out.push({data: shrink(bm, bm.width, bm.height), ms: 1000}); }
+  } catch (e) { $('drop').textContent = 'Could not read that file. Try a PNG, JPG or GIF.'; return; }
+  frames = out; st.fi = 0; st.fa = 0; $('exportbox').hidden = true;
+  $('drop').textContent = file.name + (out.length > 1 ? `, ${out.length} frames` : '') + '. Drop another to replace it.';
+}
+$('drop').onclick = () => $('file').click();
+$('drop').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+$('file').onchange = e => e.target.files[0] && loadImage(e.target.files[0]);
+$('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = e => { e.preventDefault(); $('drop').classList.remove('over'); e.dataTransfer.files[0] && loadImage(e.dataTransfer.files[0]); };
+document.querySelectorAll('[data-fit]').forEach(b => b.onclick = () => { S.fit = b.dataset.fit; ui(); if (lastFile) loadImage(lastFile); });
+function headerCode() {
+  const hex = v => '0x' + v.toString(16).padStart(2, '0');
+  const body = frames.map(f => '  {' + Array.from({length: H}, (_, y) => Array.from(f.data.slice(y * W * 3, (y + 1) * W * 3), hex).join(',')).join(',\n   ') + '}');
+  return `// Made in the LED display simulator: ${frames.length} frame${frames.length > 1 ? 's' : ''}, 16 x 9, RGB, top row first.\n// Save over firmware/led_effects/image.h and upload again.\n#pragma once\n#define IMAGE_FRAMES ${frames.length}\nconst uint16_t IMAGE_MS[IMAGE_FRAMES] = {${frames.map(f => Math.round(f.ms)).join(', ')}};\nconst uint8_t IMAGE_RGB[IMAGE_FRAMES][16 * 9 * 3] PROGMEM = {\n${body.join(',\n')}\n};\n`;
+}
+$('export').onclick = () => { $('code').value = headerCode(); $('exportbox').hidden = false; $('copied').textContent = ''; };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('code').value); $('copied').textContent = 'Copied'; } catch { $('code').select(); $('copied').textContent = 'Press Ctrl+C to copy'; } };
+let dlApi = null;
+$('dl').onclick = async () => {
+  if (dlApi) { try { await dlApi.save({filename: 'image.h', data: $('code').value}); $('copied').textContent = ''; } catch { $('copied').textContent = 'Not saved. Use Copy instead.'; } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('code').value], {type: 'text/plain'})); a.download = 'image.h'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+if (window.claude?.use) { $('dl').hidden = true; window.claude.use('downloads').then(d => { dlApi = d; $('dl').hidden = !d; }); }
+
+function setTab(t) { S.tab = t; ui(); }
+
+// ===== run ========================================================================
+new ResizeObserver(() => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }).observe(stage);
+camera.position.set(...VIEWS.find(v => v.k === S.view).p);
+let last = performance.now();
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(100, now - last); last = now;
+  step(dt);
+  if (goal) { const e = still ? 1 : 1 - Math.exp(-dt / 160); camera.position.lerp(goal.p, e); controls.target.lerp(goal.t, e); if (camera.position.distanceTo(goal.p) < 0.01) goal = null; }
+  controls.update(); renderer.render(scene, camera);
+}
+window.SIM = {S, FX, P: () => P, ui, view};
+ui(); requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curved 16 × 9 LED display</title>
+<meta name="description" content="An interactive 3D assembly viewer for a curved 16 by 9 LED display that hangs on a pegboard or a wall. Drag to orbit, pull the parts apart with a slider, step through the build and see every wire. The LEDs glow with a moving colour pattern.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#16181c);--ink:light-dark(#16181c,#ececea);--mute:light-dark(#5d6168,#a3a7ad);--line:light-dark(#e3e0d9,#2c2f35);--acc:#d6246e;--chip:light-dark(#efede7,#22252a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+#stage{position:relative;background:radial-gradient(120% 90% at 50% 30%,#3a3e46,#1b1d21);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:#d8d8d8;font-size:15px;pointer-events:none}
+#tabs{position:absolute;top:14px;left:14px;display:flex;gap:6px}
+#tabs button{background:rgba(20,22,26,.72);color:#e9e9e9;border:1px solid rgba(255,255,255,.14)}
+#tabs button[aria-pressed=true]{background:#f4f2ee;color:#16181c;border-color:#f4f2ee}
+#section,#wiring{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fbfaf7}#section[hidden],#wiring[hidden]{display:none}
+#hint{position:absolute;bottom:12px;left:14px;color:#b9bcc2;font-size:13px}
+#card{position:absolute;right:14px;bottom:14px;max-width:300px;background:rgba(20,22,26,.86);color:#eee;border-radius:10px;padding:12px 14px;font-size:14px;display:none}
+#card b{display:block;font-size:16px;margin-bottom:2px}
+#card .dim{color:#aab}
+aside{border-left:1px solid var(--line);overflow:auto;padding:18px 18px 28px}
+h1{font-size:32px;line-height:1.05;font-weight:800;margin:0 0 6px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 18px}
+h2{font-size:15px;font-weight:600;margin:22px 0 8px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px}
+.val{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px}
+#stepbox{background:var(--chip);border-radius:10px;padding:12px 14px;margin-top:8px}
+#stepbox b{display:block;font-size:17px}
+#stepbox p{margin:4px 0 0;font-size:15px}
+#steps{display:flex;gap:4px;margin:10px 0 0}
+#steps i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+#steps i.on{background:var(--acc)}
+ul{list-style:none;margin:0;padding:0}
+li label{display:flex;gap:10px;align-items:center;min-height:40px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
+li input{width:18px;height:18px;accent-color:var(--acc)}
+li .sw{width:14px;height:14px;border-radius:3px;flex:none;border:1px solid rgba(0,0,0,.25)}
+li .n{margin-left:auto;color:var(--mute);font-size:13px}
+li.off{opacity:.45}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:58vh auto;overflow:auto}aside{border-left:0;border-top:1px solid var(--line)}}
+body.clean #stage{background:linear-gradient(#f4f6f8,#dfe4ea)!important}
+body.clean aside,body.clean #tabs,body.clean #hint,body.clean #load{display:none!important}
+body.clean #stage{position:fixed!important;inset:0;width:100vw!important;height:100vh!important}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="load">Loading model…</div>
+  <div id="tabs" style="z-index:2" role="group" aria-label="How it hangs">
+    <button id="t-peg" aria-pressed="true">On a pegboard</button>
+    <button id="t-wall" aria-pressed="false">On a wall</button>
+  </div>
+  <img id="section" src="clamp_section.svg" alt="Cut through the display. The diffuser is printed curled tighter than the base, springs over it, and hooks behind a ledge at the top and bottom." hidden>
+  <img id="wiring" src="wiring.svg" alt="Wiring diagram, seen from the front. The 5 volt supply and the ESP32 connect to the left end of the top row. Wires then loop from row to row at alternating ends." hidden>
+  <div id="card" aria-live="polite"></div>
+  <div id="hint">Drag to orbit · scroll or pinch to zoom · right-drag to pan · click a part</div>
+</div>
+<aside>
+  <h1>Curved LED display</h1>
+  <p class="sub" id="sub"></p>
+
+  <h2>Exploded view</h2>
+  <input type="range" id="explode" min="0" max="100" value="60" aria-label="Explode amount">
+  <div class="row"><span class="val" id="exv">60 %</span>
+    <button id="b-asm">Assembled</button><button id="b-exp">Exploded</button></div>
+
+  <h2>Assembly steps</h2>
+  <div class="row"><button id="prev" aria-label="Previous step">◀ Back</button><button id="next" aria-label="Next step">Next ▶</button><button id="all">Show all</button></div>
+  <div id="stepbox"><b id="stitle"></b><p id="stext"></p><div id="steps"></div></div>
+
+  <h2>Parts</h2>
+  <div class="row" style="margin-bottom:6px"><button id="leds" aria-pressed="true">LEDs on</button><button id="side">See the clamp</button><button id="wirebtn">Wiring diagram</button><button id="reset">Reset view</button></div>
+  <ul id="parts"></ul>
+</aside>
+
+<script src="lib/three.js"></script>
+<script src="assembly_model.js"></script>
+<script>
+if (typeof THREE === 'undefined' || !window.ASSEMBLY_MODEL) {   // e.g. the page was opened from inside the ZIP, without its other files
+  const m = document.createElement('div'); m.setAttribute('role', 'alert');
+  m.style.cssText = 'position:fixed;inset:0;z-index:99;display:grid;place-content:center;padding:24px;background:#fbfaf7;color:#16181d;font:16px/1.5 system-ui,sans-serif';
+  m.innerHTML = '<div style="max-width:30em"><h1 style="font-size:22px;margin:0 0 10px">The 3D part did not load</h1><p style="margin:0 0 10px">Did you open this page from inside the ZIP file? Unpack the ZIP first: right-click it, choose <b>Extract All</b>, then open the page from the new folder.</p><p style="margin:0 0 14px">Otherwise, reload the page.</p><button onclick="location.reload()" style="font:inherit;padding:10px 16px;border:0;border-radius:8px;background:#16181d;color:#fff;cursor:pointer">Reload page</button></div>';
+  document.body.append(m); throw new Error('three.js or the model did not load');
+}
+</script>
+<script>
+{
+const P = 100 / 3;
+// Groups: which bodies, how far they move when fully exploded (CAD mm: x across, y back, z up; front is -y)
+const MODELS = {
+  matrix: {
+    sub: '16 × 9 LEDs on a 120° arc, 632 × 231 × 100 mm. Everything but the electronics and screws is printed, and nothing is glued.',
+    groups: [
+      {k:'wall', mount:'wall', re:/^House/, name:'Your wall', n:'', off:[0,0,0], info:'Any flat wall. Two screws, level, 280 mm apart.'},
+      {k:'wscrew', mount:'wall', re:/^Wall_?\s?screw/, name:'Wall screws', n:'2 × 4 mm', off:[0,-45,0], info:'4 mm screws with a head 8 to 10 mm wide, in wall plugs that suit your wall. Leave 5 mm between the head and the wall.'},
+      {k:'wbracket', mount:'wall', re:/^Wall_?\s?bracket/, name:'Wall brackets', n:'2 printed', off:[0,-120,0], info:'Used instead of the pegboard brackets, in the same screw holes. The round hole goes over the screw head, then the display drops 14 mm. The slot gives 4 mm of play sideways if a hole is slightly off.'},
+      {k:'peg', mount:'peg', re:/^Pegboard/, name:'SKÅDIS pegboards', n:'2', off:[0,0,0], info:'Two 56 × 56 cm boards, side by side. The display hangs across the join.'},
+      {k:'bracket', mount:'peg', re:/^Bracket/, name:'Pegboard brackets', n:'2 printed', off:[0,-70,0], info:'Printed lying on their side, so the hooks are strong. Two hooks each, 160 mm apart, and two M3 screws.'},
+      {k:'splice', re:/^Splice/, name:'Joining plates', n:'4 printed', off:[0,-190,0], spread:.25, lift:-.5, info:'Each sits inside the edge and bridges a joint between base sections. Two pegs line it up, two screws hold it. The end with the extra hole points outwards: that hole takes a bracket screw.'},
+      {k:'base', re:/^Base/, name:'Base sections', n:'3 printed', off:[0,-210,0], spread:.25, info:'Printed standing on end, no supports. Nine channels with small clips for the strips, walls between the rows, and a ledge along both edges that the diffuser clamps behind. The ends have 43 mm of open space for wires to turn.'},
+      {k:'strip', re:/^Strip/, name:'LED strips', n:'9 × 16 LEDs', off:[0,-300,0], info:'Nine straight 533 mm lengths. Clips along both edges hold them, and a small stop at each end keeps them from sliding. No glue.'},
+      {k:'led', re:/^LED/, name:'LEDs', n:'144', off:[0,-300,0], info:'One per cell, 33.3 mm apart.'},
+      {k:'wire', re:/^$/, name:'Wires', n:'8 loops + 1 cable', off:[0,-300,0], info:''},
+      {k:'rib', re:/^Rib/, name:'Grid ribs', n:'17 printed', off:[0,-390,0], info:'Flat arcs, 1.6 mm thick, one between each LED column. They drop over the walls and click in at both ends.'},
+      {k:'dscrew', re:/^Diffuser_?\s?screw/, name:'Diffuser screws', n:'12 × M3', off:[0,-510,0], spread:.25, lift:.55, info:'Any M3 screw, 8 to 16 mm. Two from above and two from below on each panel. Nothing shows from the front.'},
+      {k:'diff', re:/^Diffuser/, name:'Clamp-on diffuser', n:'3 printed, white', off:[0,-510,0], spread:.25, info:'An omega-shaped panel with a 0.8 mm face and stiff 2 mm legs. It is printed curled tighter than shown, so it grips the base by itself. Four M3 screws per panel, two from above and two from below, then lock it.'},
+      {k:'cover', re:/^Cover/, name:'End covers', n:'2 printed', off:[0,-210,0], spread:.7, info:'Slides on from the side, hides the wires and overlaps the diffuser ends so they cannot lift. Two M3 screws from behind.'},
+    ],
+    steps: [
+      ['Join the base', 'The 4 joining plates go inside, between the edge and the curved shell, with their pegs pointing back through the holes in the edge. The end with the extra hole points outwards. 2 screws each, from behind. The outer holes stay empty for the brackets.', ['base','splice']],
+      ['Clip in the LED strips', 'The nine rows are already soldered together on the table. Tuck one edge of each strip under its clips, then press the other edge in, working along the row. Arrows alternate: first row left to right, next row right to left.', ['strip','led']],
+      ['Tidy the wires and test', 'Lay each loop of three wires flat in the open space at the ends. Do not solder here, the plastic melts. The cable comes in through the hole at the left end and goes to the top row. Press Wiring diagram for the whole circuit. Light it up now, while you can reach everything.', ['wire']],
+      ['Grid ribs', 'Drop the 17 ribs over the walls and press until both ends click.', ['rib']],
+      ['Clamp on the diffuser', 'Hook the lower leg of a panel behind the bottom ledge, roll it over the front and press the top edge until it snaps. It now stays put while you drive 4 screws, two from above and two from below.', ['diff','dscrew']],
+      ['End covers', 'Slide a cover on from each side, over the ends of the panels. 2 screws each, from behind.', ['cover']],
+      ['Pegboard brackets', 'Screw the two brackets on from behind, 2 screws each, into the empty holes in the joining plates.', ['bracket'], 'peg'],
+      ['Hang it', 'Push the 4 hooks into the pegboard slots and let it drop until they catch.', ['peg'], 'peg'],
+      ['Wall brackets', 'Screw the two brackets on from behind, 2 screws each, into the empty holes in the joining plates. Then hold the printed drilling guide level on the wall and mark its two holes, 280 mm apart.', ['wbracket'], 'wall'],
+      ['Hang it', 'Put in two 4 mm wall screws and leave 5 mm sticking out behind the heads. Lift the display so the round holes go over both heads, then lower it 14 mm. Pull gently to check.', ['wall','wscrew'], 'wall'],
+    ],
+  },
+};
+
+const M = MODELS.matrix;
+if (location.hash.includes('clean')) document.body.classList.add('clean');
+const Q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // e.g. assembly.html#mount=wall&step=3&explode=0
+const STEPS = () => M.steps.filter(s => !s[3] || s[3] === S.mount);
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.005, 20);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x404048, 0.9 * Math.PI));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9 * Math.PI); sun.position.set(1, 2, 2.5); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.35 * Math.PI); fill.position.set(-2, 0.5, -1); scene.add(fill);
+
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const saved = window.claude?.hot?.data || {};
+const S = Object.assign({mount:Q.mount === 'wall' ? 'wall' : 'peg', explode:Q.explode ? +Q.explode : 60, step:Math.min(8, Math.max(1, +Q.step || 8)), leds:Q.leds !== '0', hidden:{}, over:Q.open || ''}, saved);
+window.claude?.hot?.snapshot?.(() => S);
+
+let cur = null, ex = S.explode / 100, selected = null;
+
+function plasma(x, y, t) {
+  const v = (Math.sin(x * .45 + t) + Math.sin(y * .65 - 2 * t) + Math.sin((x + y) * .3 + t / 2)) / 3;
+  const h = (v * .5 + .5 + t * .05) % 1;
+  return new THREE.Color().setHSL(h, 1, .55);
+}
+
+// some environments choke on the huge data: URI inside a glTF buffer; pre-decode it to a blob URL
+function rebuffer(ab) {
+  try {
+    const gj = JSON.parse(new TextDecoder().decode(ab));
+    for (const b of gj.buffers || []) {
+      if (b.uri && b.uri.startsWith('data:')) {
+        const bin = atob(b.uri.slice(b.uri.indexOf(',') + 1));
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        b.uri = URL.createObjectURL(new Blob([arr], { type: 'application/octet-stream' }));
+      }
+    }
+    return new TextEncoder().encode(JSON.stringify(gj)).buffer;
+  } catch (e) { return ab; }
+}
+
+// ---- the wires, drawn from the same numbers as the printed parts --------------
+const LIT = 8 * P, RS = 113, STEP = 120 / 9;
+const rowAngle = r => (4 - r) * STEP;                                  // row 0 is at the top
+const at = (x, deg, r) => { const a = deg * Math.PI / 180; return new THREE.Vector3(x, -r * Math.cos(a), r * Math.sin(a)); };
+const WIRE = {v:['+5V', 0xe23b30], d:['Data', 0x35b45a], g:['GND', 0xf0f0ee]};
+function wires(add) {
+  const deg = mm => mm / RS * 180 / Math.PI, tube = (pts, r, col, name, info) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), pts.length * 6, r, 8), col, name, info);
+  for (let r = 0; r < 8; r++) {
+    const s = r % 2 ? -1 : 1, up = r % 2 ? -1 : 1;                      // which end; alternate rows are turned round, so their pads swap places
+    for (const [k, t] of [['v', 3.3 * up], ['d', 0], ['g', -3.3 * up]]) {
+      const a = rowAngle(r) + deg(t), b = rowAngle(r + 1) - deg(t), D = (a - b) * Math.PI / 180 * RS / 2, pts = [at(s * (LIT - 1), a, RS + 1)];
+      for (let i = 0; i <= 10; i++) { const q = Math.PI * i / 10; pts.push(at(s * (LIT + 5 + D * Math.sin(q)), a + (b - a) * (1 - Math.cos(q)) / 2, RS + 1.4 + 1.6 * Math.sin(q))); }
+      pts.push(at(s * (LIT - 1), b, RS + 1));
+      tube(pts, 1.1, WIRE[k][1], 'Row ' + (r + 1) + ' to row ' + (r + 2) + ', ' + WIRE[k][0], k === 'd' ? 'From DO at the end of row ' + (r + 1) + ' to DIN at the start of row ' + (r + 2) + '. The arrow shows the way the data runs.' : 'Joins ' + WIRE[k][0] + ' on both strips. Follow the label printed on the strip, not the position.');
+      if (k === 'd') { const m = (a + b) / 2, g = new THREE.ConeGeometry(2.4, 6, 14), dir = at(0, m - 1, RS).sub(at(0, m + 1, RS)).normalize(); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)); const c = at(s * (LIT + 5 + D), m, RS + 3); g.translate(c.x, c.y, c.z); add(g, WIRE.d[1], 'Data direction', 'Data runs this way, from row ' + (r + 1) + ' to row ' + (r + 2) + '.'); }
+    }
+  }
+  [['v', 3.3, 0], ['d', 0, 1], ['g', -3.3, 2]].forEach(([k, t, i]) => {       // the cable from the ESP32 and the supply
+    const x = -(LIT + 11 + 3.4 * i), v = (y, z) => new THREE.Vector3(x, y, z);
+    tube([at(-(LIT - 1), rowAngle(0) + deg(t), RS + 1), at(-(LIT + 5), rowAngle(0) + deg(t), RS + 2), at(x + 2, rowAngle(0) - 4 + deg(t) * .6, RS + 3), at(x, 42, RS + 1), at(x, 39.5, RS - 14), v(-58, 48), v(-40, 22), v(-36.5, -20), v(-36.5, -90), v(-36.5, -150), v(-36.5, -205)], k === 'd' ? 1 : 1.5, WIRE[k][1], 'Cable, ' + WIRE[k][0],
+      {v:'From V+ on the 5 V supply to +5V at the start of the top row. Use thick wire, 1.0 mm² (18 AWG).', d:'From pin 18 on the ESP32 to DIN at the start of the top row. Keep it short.', g:'From V- on the supply to GND at the start of the top row. The ESP32 GND joins here too: without it nothing lights up properly.'}[k]);
+  });
+}
+
+async function load() {
+  if (cur) return cur;
+  $('load').style.display = 'grid';
+  if (!window.ASSEMBLY_MODEL) throw new Error('assembly_model.js is missing. Keep it in the same folder as this page.');
+  const buf = rebuffer(new TextEncoder().encode(JSON.stringify(window.ASSEMBLY_MODEL)).buffer); window.ASSEMBLY_MODEL = null;
+  const gltf = await new Promise((res, rej) => new THREE.GLTFLoader().parse(buf, '', res, rej));
+  const root = gltf.scene, parts = [];
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const node = o.parent && o.parent !== root && !o.name ? o.parent : o;
+    const nm = node.name || o.name;
+    const g = M.groups.find(g => g.re.test(nm)); if (!g) return;
+    o.geometry.computeBoundingBox();
+    const c = o.geometry.boundingBox.getCenter(new THREE.Vector3());
+    o.material = o.material.clone();
+    if (g.k === 'diff') { Object.assign(o.material, {transparent:true, opacity:.45, depthWrite:false}); o.renderOrder = 2; }
+    if (g.k === 'peg') o.material.color.set(0x24252a);
+    if (g.k === 'wall') o.material.color.setRGB(.30, .28, .25);
+    if (g.k === 'splice') o.material.color.setRGB(.10, .28, .52);   // blue in the guide only, so they are easy to find
+    const p = {mesh:o, node, g, base:node.position.clone(), centre:c, name:nm};
+    if (g.k === 'led') { p.col = Math.round(c.x / P + 7.5); p.row = 4 - Math.round(Math.atan2(c.z, -c.y) * 180 / Math.PI / (120 / 9)); }
+    o.userData.part = p; parts.push(p);
+  });
+  const cad = parts[0].node.parent, wg = M.groups.find(g => g.k === 'wire');      // the wires share the parts' own axes, in mm
+  wires((geo, col, name, info) => {
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color:new THREE.Color(col).convertSRGBToLinear(), roughness:.6})), node = new THREE.Object3D(); node.add(mesh); cad.add(node); geo.computeBoundingBox();
+    const p = {mesh, node, g:wg, base:node.position.clone(), centre:geo.boundingBox.getCenter(new THREE.Vector3()), name, info}; mesh.userData.part = p; parts.push(p);
+  });
+  // centre the assembled model on the origin
+  const box = new THREE.Box3(); root.updateMatrixWorld(true); for (const p of parts) if (p.g.k === 'peg') box.expandByObject(p.mesh);
+  const mid = box.getCenter(new THREE.Vector3());
+  root.position.sub(mid);
+  const size = box.getSize(new THREE.Vector3()).length();
+  $('load').style.display = 'none';
+  return {root, parts, size};
+}
+
+function stepOf(gk) { return STEPS().findIndex(s => s[2].includes(gk)) + 1; }
+
+function apply() {
+  if (!cur) return;
+  for (const p of cur.parts) {
+    const g = p.g, o = g.off, sp = g.spread || 0;
+    p.node.position.set(p.base.x + (o[0] + p.centre.x * sp) * ex, p.base.y + o[1] * ex, p.base.z + (o[2] + p.centre.z * (g.lift || sp)) * ex);
+    p.node.visible = (!g.mount || g.mount === S.mount) && stepOf(g.k) <= S.step && !S.hidden[g.k];
+    if (g.k === 'led') { p.mesh.visible = p.node.visible; }
+  }
+}
+
+function frame() {
+  const wiring = STEPS()[S.step - 1][2].includes('wire');                 // come in close on the left end for the wiring step
+  if (wiring) { camera.position.set(-.40, .10, .64 + .3 * ex); controls.target.set(-.19, 0, .09 + .3 * ex); }
+  else { camera.position.copy(new THREE.Vector3(.95, .32, 1).normalize().multiplyScalar(cur.size * 1.4)); controls.target.set(0, 0, .1); }
+  if (Q.cam) { const c = Q.cam.split(',').map(Number); camera.position.set(c[0], c[1], c[2]); controls.target.set(c[3] || 0, c[4] || 0, c[5] || .1); }
+  controls.update();
+}
+
+function ui() {
+  const L = STEPS(), step = S.step, n = L.length;
+  $('t-peg').setAttribute('aria-pressed', S.mount === 'peg');
+  $('t-wall').setAttribute('aria-pressed', S.mount === 'wall');
+  $('sub').textContent = M.sub;
+  $('explode').value = Math.round(S.explode); $('exv').textContent = Math.round(S.explode) + ' %';
+  const s = L[step - 1];
+  $('stitle').textContent = 'Step ' + step + ' of ' + n + ': ' + s[0];
+  $('stext').textContent = s[1];
+  $('steps').innerHTML = L.map((_, i) => '<i class="' + (i < step ? 'on' : '') + '"></i>').join('');
+  $('prev').disabled = step <= 1; $('next').disabled = step >= n;
+  $('leds').setAttribute('aria-pressed', S.leds); $('leds').textContent = S.leds ? 'LEDs on' : 'LEDs off';
+  $('hint').style.visibility = $('tabs').style.visibility = S.over ? 'hidden' : ''; $('section').hidden = S.over !== 'clamp'; $('wiring').hidden = S.over !== 'wire';
+  for (const [id, k, t] of [['side', 'clamp', 'See the clamp'], ['wirebtn', 'wire', 'Wiring diagram']]) { $(id).textContent = S.over === k ? 'Back to 3D' : t; $(id).setAttribute('aria-pressed', S.over === k); }
+  const col = g => { const p = cur && cur.parts.find(p => p.g === g); return p ? '#' + p.mesh.material.color.getHexString() : '#888'; };
+  $('parts').innerHTML = M.groups.filter(g => !g.mount || g.mount === S.mount).map(g => {
+    const off = stepOf(g.k) > step;
+    return '<li class="' + (off ? 'off' : '') + '"><label><input type="checkbox" data-k="' + g.k + '"' + (S.hidden[g.k] ? '' : ' checked') + '><span class="sw" style="background:' + col(g) + '"></span>' + g.name + '<span class="n">' + g.n + '</span></label></li>';
+  }).join('');
+}
+
+async function show() {
+  ui();
+  try { cur = await load(); } catch (e) { $('load').textContent = 'Could not load the model: ' + e.message; return; }
+  scene.add(cur.root);
+  apply(); ui(); frame();
+}
+
+function select(p) {
+  if (selected) selected.mesh.material.emissive.setHex(selected.em);
+  selected = p;
+  const card = $('card');
+  if (!p) { card.style.display = 'none'; return; }
+  if (p.g.k !== 'led') { p.em = p.mesh.material.emissive.getHex(); p.mesh.material.emissive.setHex(0x6a1a3c); } else p.em = p.mesh.material.emissive.getHex();
+  const b = p.mesh.geometry.boundingBox, d = b.getSize(new THREE.Vector3());
+  card.innerHTML = '';
+  const t = document.createElement('b'); t.textContent = p.g.name + (p.name !== p.g.name ? ' · ' + p.name : '');
+  const i = document.createElement('div'); i.textContent = p.info || p.g.info;
+  const m = document.createElement('div'); m.className = 'dim'; m.textContent = d.x.toFixed(0) + ' × ' + d.y.toFixed(0) + ' × ' + d.z.toFixed(0) + ' mm (W × D × H)';
+  card.append(t, i); if (p.g.k !== 'wire') card.append(m); card.style.display = 'block';
+}
+
+// picking: a click that is not a drag
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+let down = null;
+renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || !cur) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(cur.parts.filter(p => p.node.visible && true).map(p => p.mesh), false)[0];
+  select(hit ? hit.object.userData.part : null);
+});
+
+for (const m of ['peg', 'wall']) $('t-' + m).onclick = () => { S.mount = m; select(null); apply(); ui(); };
+$('explode').oninput = e => { S.explode = +e.target.value; $('exv').textContent = S.explode + ' %'; };
+$('b-asm').onclick = () => { S.explode = 0; ui(); };
+$('b-exp').onclick = () => { S.explode = 100; ui(); };
+const close = n => STEPS()[n - 1][2].includes('wire');
+function go(n) { const move = close(n) !== close(S.step); S.step = n; apply(); ui(); if (move && cur) frame(); }
+$('prev').onclick = () => { go(Math.max(1, S.step - 1)); };
+$('next').onclick = () => { go(Math.min(STEPS().length, S.step + 1)); };
+$('all').onclick = () => { go(STEPS().length); S.hidden = {}; apply(); ui(); };
+$('leds').onclick = () => { S.leds = !S.leds; ui(); };
+$('reset').onclick = () => cur && frame();
+// the drawn cut-through of the clamp, over the 3D view
+$('side').onclick = () => { S.over = S.over === 'clamp' ? '' : 'clamp'; ui(); };
+$('wirebtn').onclick = () => { S.over = S.over === 'wire' ? '' : 'wire'; ui(); };
+$('parts').onchange = e => { const k = e.target.dataset.k; if (!k) return; S.hidden[k] = !e.target.checked; apply(); };
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type === 'range') return; if (e.key === 'ArrowRight') $('next').click(); if (e.key === 'ArrowLeft') $('prev').click(); });
+
+const sizer = new ResizeObserver(() => {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+});
+sizer.observe(stage);
+
+const off = new THREE.Color(0x2a2a2a);
+function tick(ms) {
+  requestAnimationFrame(tick);
+  const target = S.explode / 100;
+  if (Math.abs(ex - target) > 1e-4) { ex += (target - ex) * (still ? 1 : .14); apply(); }
+  if (cur) {
+    const t = still ? 1.3 : ms / 1000 * .6;
+    for (const p of cur.parts) if (p.g.k === 'led') {
+      const c = S.leds ? plasma(p.col, p.row, t) : off;
+      p.mesh.material.color.copy(S.leds ? c : new THREE.Color(0xfff6d8));
+      p.mesh.material.emissive.copy(c);
+      p.mesh.material.emissiveIntensity = S.leds ? 1.6 : 0;
+    }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(tick);
+show();
+}
+</script>
+</body>
+</html>
